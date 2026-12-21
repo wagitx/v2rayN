@@ -132,3 +132,12 @@ SNI 与地址不同）为样本：
   SS 不通，配置里 sni/skip-cert-verify/certRaw 均已带上（P2/P3/P4 生效），
   根源是 sing-box v2ray-plugin 忽略 sni/skip-cert-verify、用 host
   验证书。P3 补充 host 改写为 Sni 的修正后重新推送验证。
+- 2026-12-22（上海时间）：发布方式定为官方流程，不另写工作流。
+  推送只编译本体 artifact（不带核心）；发完整包时手动触发
+  build-windows-desktop 并填 release_tag，打包步骤从
+  2dust/v2rayN-core-bin 合并 bin，upload-sign 用仓库 secret
+  GPG_PRIVATE_KEY 签名后上传 Releases。fork 签名密钥为本地生成，
+  指纹 584F86A24B9EE7DB86696EB2C3D0D641E751DDBA，私钥只存
+  GitHub secret。build-windows-desktop 已重新启用（用户用
+  desktop 版完整包）；首个完整包 release 8.0.6-local.1，
+  v2rayN-windows-64-desktop.zip 141.3MB。
