@@ -147,3 +147,10 @@ SNI 与地址不同）为样本：
   8.0.6-local.1 改名为 8.0.6-fix，旧 tag 已删除。同名 tag
   重新触发发布会覆盖同名资产（upload overwrite），但默认
   不覆盖、递增 fix 序号，免分不清哪一版。
+- 2026-12-22（上海时间04:09）：用户用 8.0.6-fix 完整包实测验收
+  通过：订阅导入零手动，Xray 与 sing-box 双内核 vless/trojan/SS
+  三条全通。导出链接核对无参数丢失：vless/trojan 带
+  allowInsecure/insecure、sni、pcs、fp、alpn、host、path；
+  SS plugin 带 tls、sni、skip-cert-verify、certRaw（自动取的
+  固定证书）、mux。P1–P4 实机验证完成；P5 订阅更新保留证书
+  尚未单独实机验证。
