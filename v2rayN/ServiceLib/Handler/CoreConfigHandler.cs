@@ -13,6 +13,12 @@ public static class CoreConfigHandler
         var result = new RetResult();
         var node = context.Node;
 
+        // Local patch P4: auto-fetch the full certificate for self-signed TLS nodes.
+        if (node.ConfigType != EConfigType.Custom)
+        {
+            await CertPemManager.Instance.EnsureNodeCertAsync(node);
+        }
+
         if (node.ConfigType == EConfigType.Custom)
         {
             result = node.CoreType switch
@@ -106,6 +112,8 @@ public static class CoreConfigHandler
         foreach (var testItem in selecteds)
         {
             var node = testItem.Profile;
+            // Local patch P4: auto-fetch the full certificate for self-signed TLS nodes.
+            await CertPemManager.Instance.EnsureNodeCertAsync(node);
             var (actNode, _) = await CoreConfigContextBuilder.ResolveNodeAsync(context, node, true);
             if (node.IndexId == actNode.IndexId)
             {
@@ -132,6 +140,8 @@ public static class CoreConfigHandler
     public static async Task<RetResult> GenerateClientSpeedtestConfig(Config config, CoreConfigContext context, ServerTestItem testItem, string fileName)
     {
         var result = new RetResult();
+        // Local patch P4: auto-fetch the full certificate for self-signed TLS nodes.
+        await CertPemManager.Instance.EnsureNodeCertAsync(context.Node);
         var initPort = AppManager.Instance.GetLocalPort(EInboundProtocol.speedtest);
         var port = Utils.GetFreePort(initPort + testItem.QueueNum);
         testItem.Port = port;

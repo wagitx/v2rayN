@@ -121,6 +121,72 @@ public class CertPemManager
     }
 
     /// <summary>
+    ///     Local patch P4: for a TLS node that declares a self-signed certificate
+    ///     (pcs fingerprint and/or allowInsecure) but has no full certificate PEM yet,
+    ///     fetch the certificate from the node address automatically so the user does
+    ///     not have to fill it in by hand. When a pcs fingerprint is present the fetched
+    ///     certificate is only accepted if its SHA256 thumbprint matches; without pcs
+    ///     the first fetched certificate is trusted. See LOCAL-PATCHES.md.
+    /// </summary>
+    public async Task<bool> EnsureNodeCertAsync(ProfileItem? node)
+    {
+        try
+        {
+            if (node == null || node.Cert.IsNotEmpty() || node.Address.IsNullOrEmpty() || node.Port <= 0)
+            {
+                return false;
+            }
+            var useTls = node.StreamSecurity == Global.StreamSecurity
+                || node.ConfigType == EConfigType.Trojan;
+            if (!useTls || (node.CertSha.IsNullOrEmpty() && !node.GetAllowInsecure()))
+            {
+                return false;
+            }
+
+            var serverName = node.Sni.IsNotEmpty() ? node.Sni : node.Address;
+            using var cts = new CancellationTokenSource(Global.LocalFetch);
+            using var client = new TcpClient();
+            await client.ConnectAsync(node.Address, node.Port, cts.Token);
+            var callback = new RemoteCertificateValidationCallback((_, _, _, _) => true);
+            await using var ssl = new SslStream(client.GetStream(), false);
+            var sslOptions = new SslClientAuthenticationOptions
+            {
+                TargetHost = serverName,
+                RemoteCertificateValidationCallback = callback,
+            };
+            await ssl.AuthenticateAsClientAsync(sslOptions, cts.Token);
+            var remote = ssl.RemoteCertificate;
+            if (remote == null)
+            {
+                return false;
+            }
+            using var leaf = new X509Certificate2(remote);
+            var pem = ExportCertToPem(leaf);
+            if (node.CertSha.IsNotEmpty())
+            {
+                var expected = node.CertSha.Replace(":", string.Empty).Trim();
+                var actual = GetCertSha256Thumbprint(pem);
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    Logging.SaveLog($"{_tag}: EnsureNodeCertAsync fetched certificate thumbprint does not match pcs for {node.GetSummary()}");
+                    return false;
+                }
+            }
+            node.Cert = pem;
+            if (node.IndexId.IsNotEmpty())
+            {
+                await SQLiteHelper.Instance.UpdateAsync(node);
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logging.SaveLog(_tag, ex);
+            return false;
+        }
+    }
+
+    /// <summary>
     ///     Validate server certificate using system trust intersected with the configured root certificate provider
     /// </summary>
     public bool ValidateRemoteCertificate(

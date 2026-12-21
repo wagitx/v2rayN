@@ -199,6 +199,10 @@ public class BaseFmt
         item.EchConfigList = GetQueryDecoded(query, "ech");
         item.VerifyPeerCertByName = GetQueryDecoded(query, "vcn");
         item.CertSha = GetQueryDecoded(query, "pcs");
+        if (GetQueryValue(query, "allowInsecure") is "1" or "true" || GetQueryValue(query, "insecure") is "1" or "true")
+        {
+            item.AllowInsecure = Global.StringTrue;
+        }
 
         var finalmaskDecoded = GetQueryDecoded(query, "fm");
         if (finalmaskDecoded.IsNotEmpty())

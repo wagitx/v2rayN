@@ -67,6 +67,14 @@ public class ShadowsocksFmt : BaseFmt
             if (item.StreamSecurity == Global.StreamSecurity)
             {
                 pluginArgs += "tls;";
+                if (item.Sni.IsNotEmpty())
+                {
+                    pluginArgs += $"sni={item.Sni};";
+                }
+                if (item.GetAllowInsecure())
+                {
+                    pluginArgs += "skip-cert-verify=true;";
+                }
                 var certs = CertPemManager.ParsePemChain(item.Cert);
                 if (certs.Count > 0)
                 {
@@ -225,6 +233,8 @@ public class ShadowsocksFmt : BaseFmt
                 var path = pluginParts.FirstOrDefault(t => t.StartsWith("path="));
                 var hasTls = pluginParts.Any(t => t == "tls");
                 var certRaw = pluginParts.FirstOrDefault(t => t.StartsWith("certRaw="));
+                var sni = pluginParts.FirstOrDefault(t => t.StartsWith("sni="));
+                var skipCertVerify = pluginParts.FirstOrDefault(t => t.StartsWith("skip-cert-verify="));
                 var mux = pluginParts.FirstOrDefault(t => t.StartsWith("mux="));
 
                 var modeValue = mode.Replace("mode=", "");
@@ -250,6 +260,15 @@ public class ShadowsocksFmt : BaseFmt
                 if (hasTls)
                 {
                     item.StreamSecurity = Global.StreamSecurity;
+
+                    if (!sni.IsNullOrEmpty())
+                    {
+                        item.Sni = sni.Replace("sni=", "");
+                    }
+                    if (!skipCertVerify.IsNullOrEmpty() && skipCertVerify.Replace("skip-cert-verify=", "") is "true" or "1")
+                    {
+                        item.AllowInsecure = Global.StringTrue;
+                    }
 
                     if (!certRaw.IsNullOrEmpty())
                     {

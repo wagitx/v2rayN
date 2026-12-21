@@ -154,6 +154,14 @@ public partial class CoreConfigSingboxService
                             if (_node.StreamSecurity == Global.StreamSecurity)
                             {
                                 pluginArgs += "tls;";
+                                if (_node.Sni.IsNotEmpty())
+                                {
+                                    pluginArgs += $"sni={_node.Sni};";
+                                }
+                                if (_node.GetAllowInsecure())
+                                {
+                                    pluginArgs += "skip-cert-verify=true;";
+                                }
                                 var certs = CertPemManager.ParsePemChain(_node.Cert);
                                 if (certs.Count > 0)
                                 {

@@ -1964,6 +1964,40 @@ public static class ConfigDbHandler
 
         if (counter > 0 && lstOriSub is { Count: > 0 })
         {
+            // Local patch P5: keep certificate fields fetched or filled in earlier
+            // when a subscription update replaces the old nodes. See LOCAL-PATCHES.md.
+            var oriIndexIds = lstOriSub.Select(item => item.IndexId).ToHashSet();
+            var lstNewSub = (await ConfigDbQuery.ProfileItems(subid))?
+                .Where(item => !oriIndexIds.Contains(item.IndexId)).ToList() ?? [];
+            var lstKeptCert = new List<ProfileItem>();
+            foreach (var item in lstNewSub)
+            {
+                var existItem = FindMatchedProfileItem(lstOriSub, item);
+                if (existItem == null)
+                {
+                    continue;
+                }
+                var kept = false;
+                if (item.Cert.IsNullOrEmpty() && existItem.Cert.IsNotEmpty())
+                {
+                    item.Cert = existItem.Cert;
+                    kept = true;
+                }
+                if (item.CertSha.IsNullOrEmpty() && existItem.CertSha.IsNotEmpty())
+                {
+                    item.CertSha = existItem.CertSha;
+                    kept = true;
+                }
+                if (kept)
+                {
+                    lstKeptCert.Add(item);
+                }
+            }
+            if (lstKeptCert.Count > 0)
+            {
+                await SQLiteHelper.Instance.UpdateAllAsync(lstKeptCert);
+            }
+
             await RemoveServers(lstOriSub.Where(item => item.IsSub).ToList());
         }
 

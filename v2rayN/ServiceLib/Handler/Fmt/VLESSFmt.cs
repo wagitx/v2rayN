@@ -53,6 +53,11 @@ public class VLESSFmt : BaseFmt
         {
             dicQuery.Add("flow", item.GetProtocolExtra().Flow);
         }
+        if (item.GetAllowInsecure())
+        {
+            dicQuery.Add("allowInsecure", "1");
+            dicQuery.Add("insecure", "1");
+        }
         ToUriQuery(item, Global.None, ref dicQuery);
 
         return ToUri(EConfigType.VLESS, item.Address, item.Port, item.Password, dicQuery, remark);
