@@ -59,6 +59,11 @@
   mode/host/path/tls/certRaw/mux，不写 sni 与 skip-cert-verify。
 - 改法：SS plugin_opts 在 tls 后补 `sni=`（Sni 非空时）和
   `skip-cert-verify=true`（AllowInsecure 为真时），与 P2 导出写法一致。
+  2026-12-22 实测补充：sing-box 的 v2ray-plugin 实际忽略 sni 与
+  skip-cert-verify，拿 host 当 TLS server name 验证书（源码
+  transport/sip003/v2ray.go），只认 certRaw 固定证书。自签固定证书
+  场景下 Sni 与 host 不同时，plugin_opts 的 host 改写为 Sni，
+  否则证书域名对不上；正常 CA 节点 host 与 Sni 相同，不受影响。
 
 ### P4 自动获取完整证书（零手动）
 
@@ -123,3 +128,7 @@ SNI 与地址不同）为样本：
   导入真实订阅点测试验收。工作流已在 GitHub 仓库设置中禁用
   14 个、update-cert 为 fork 默认禁用，只保留 build-windows、
   build、package-zip、test 四个 active。
+- 2026-12-22（上海时间）：用户实测 Xray 内核三条全通，sing-box 下
+  SS 不通，配置里 sni/skip-cert-verify/certRaw 均已带上（P2/P3/P4 生效），
+  根源是 sing-box v2ray-plugin 忽略 sni/skip-cert-verify、用 host
+  验证书。P3 补充 host 改写为 Sni 的修正后重新推送验证。

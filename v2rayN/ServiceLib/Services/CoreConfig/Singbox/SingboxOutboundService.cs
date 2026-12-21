@@ -145,7 +145,16 @@ public partial class CoreConfigSingboxService
                             if (network == nameof(ETransport.ws))
                             {
                                 pluginArgs += "mode=websocket;";
-                                pluginArgs += $"host={transportExtra.Host};";
+                                // Local patch P3: sing-box v2ray-plugin ignores sni and
+                                // skip-cert-verify and uses host as the TLS server name.
+                                // For a pinned self-signed certificate the host must be
+                                // the SNI or certificate verification fails. See LOCAL-PATCHES.md.
+                                var pluginHost = _node.StreamSecurity == Global.StreamSecurity
+                                    && _node.Sni.IsNotEmpty()
+                                    && (_node.Cert.IsNotEmpty() || _node.GetAllowInsecure())
+                                    ? _node.Sni
+                                    : transportExtra.Host;
+                                pluginArgs += $"host={pluginHost};";
                                 // https://github.com/shadowsocks/v2ray-plugin/blob/e9af1cdd2549d528deb20a4ab8d61c5fbe51f306/args.go#L172
                                 // Equal signs and commas [and backslashes] must be escaped with a backslash.
                                 var path = (transportExtra.Path ?? string.Empty).Replace("\\", "\\\\").Replace("=", "\\=").Replace(",", "\\,");
