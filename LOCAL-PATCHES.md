@@ -141,3 +141,9 @@ SNI 与地址不同）为样本：
   GitHub secret。build-windows-desktop 已重新启用（用户用
   desktop 版完整包）；首个完整包 release 8.0.6-local.1，
   v2rayN-windows-64-desktop.zip 141.3MB。
+- 2026-12-22（上海时间）：release 命名规则（用户定）：上游版本号
+  + `-fix`，同上游版本后续发布往后排 `8.0.6-fix.1`、`8.0.6-fix.2`；
+  上游升版后换新版本号重新从 `-fix` 排。首个 release 已由
+  8.0.6-local.1 改名为 8.0.6-fix，旧 tag 已删除。同名 tag
+  重新触发发布会覆盖同名资产（upload overwrite），但默认
+  不覆盖、递增 fix 序号，免分不清哪一版。
