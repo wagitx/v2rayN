@@ -4,6 +4,7 @@ public partial class DNSSettingViewModel : MyReactiveObject, ICloseable
 {
     public event EventHandler? RequestClose;
 
+    [Reactive] public partial bool AllDirectDns { get; set; }
     [Reactive] public partial bool UseSystemHosts { get; set; }
     [Reactive] public partial bool AddCommonHosts { get; set; }
     [Reactive] public partial bool FakeIP { get; set; }
@@ -82,6 +83,7 @@ public partial class DNSSettingViewModel : MyReactiveObject, ICloseable
     {
         _config = ConfigTextHandler.Config;
         var item = _config.SimpleDNSItem;
+        AllDirectDns = item.AllDirectDns ?? false;
         UseSystemHosts = item.UseSystemHosts ?? false;
         AddCommonHosts = item.AddCommonHosts ?? false;
         FakeIP = item.FakeIP ?? false;
@@ -126,6 +128,7 @@ public partial class DNSSettingViewModel : MyReactiveObject, ICloseable
             return;
         }
 
+        _config.SimpleDNSItem.AllDirectDns = AllDirectDns;
         _config.SimpleDNSItem.UseSystemHosts = UseSystemHosts;
         _config.SimpleDNSItem.AddCommonHosts = AddCommonHosts;
         _config.SimpleDNSItem.FakeIP = FakeIP;

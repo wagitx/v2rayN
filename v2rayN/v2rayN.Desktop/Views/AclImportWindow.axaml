@@ -1,0 +1,58 @@
+<Window
+    x:Class="v2rayN.Desktop.Views.AclImportWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:resx="clr-namespace:ServiceLib.Resx;assembly=ServiceLib"
+    xmlns:vms="clr-namespace:ServiceLib.ViewModels;assembly=ServiceLib"
+    Title="导入 ACL4SSR 规则"
+    Width="760"
+    Height="340"
+    x:DataType="vms:AclImportViewModel"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterScreen">
+
+    <DockPanel Margin="{StaticResource Margin8}">
+        <StackPanel
+            Margin="{StaticResource Margin4}"
+            HorizontalAlignment="Center"
+            DockPanel.Dock="Bottom"
+            Orientation="Horizontal">
+            <Button
+                x:Name="btnImport"
+                MinWidth="100"
+                Content="导入"
+                IsDefault="True" />
+            <Button
+                x:Name="btnCancel"
+                MinWidth="100"
+                Margin="{StaticResource MarginLr8}"
+                Content="{x:Static resx:ResUI.TbCancel}"
+                IsCancel="True" />
+        </StackPanel>
+
+        <StackPanel Margin="{StaticResource Margin4}" Spacing="8">
+            <TextBlock
+                Text="只支持 ACL4SSR 完整配置格式（带 rule-providers 与 rules 的 YAML），不支持单个 .list。导入会新建规则集并自动切换，旧规则集保留；分组按导入文件自己的默认选项走。"
+                TextWrapping="Wrap" />
+            <TextBlock Text="链接" />
+            <TextBox
+                x:Name="txtUrl"
+                Watermark="https://…/ACL4SSR_Online_Full.yaml" />
+            <TextBlock Text="或本地文件" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBox
+                    x:Name="txtFilePath"
+                    Grid.Column="0"
+                    IsReadOnly="True" />
+                <Button
+                    x:Name="btnBrowse"
+                    Grid.Column="1"
+                    Margin="{StaticResource MarginLr8}"
+                    Content="选择文件" />
+            </Grid>
+            <TextBlock
+                x:Name="txtStatus"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </DockPanel>
+</Window>

@@ -46,7 +46,7 @@ public partial class CoreConfigV2rayService
                     {
                         _coreConfig.routing.domainStrategy = routing.DomainStrategy;
                     }
-                    var rules = JsonUtils.Deserialize<List<RulesItem>>(routing.RuleSet);
+                    var rules = RoutingRuleUtils.GetEffectiveRules(routing, _config.RoutingBasicItem);
                     foreach (var item in rules)
                     {
                         if (!item.Enabled)

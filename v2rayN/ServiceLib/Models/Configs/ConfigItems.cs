@@ -164,6 +164,15 @@ public class SpeedTestItem
 
 public class RoutingBasicItem
 {
+    // Local patch (Clash alignment): forced proxy/direct lists, one entry per line.
+    // Stored in the local config only, never in the repository.
+    public string? ForceProxyDomains { get; set; }
+    public string? ForceDirectDomains { get; set; }
+
+    // Local patch (Clash alignment): one-time migration marker. 0/absent means the
+    // config predates the alignment defaults and still has to be migrated once.
+    public int ClashAlignVersion { get; set; }
+
     public string DomainStrategy { get; set; }
     public string DomainStrategy4Singbox { get; set; }
     public string? GeoSourceUrl { get; set; }
@@ -260,6 +269,9 @@ public class WindowSizeItem
 
 public class SimpleDNSItem
 {
+    // Local patch (Clash alignment): every DNS query uses the domestic direct
+    // servers and travels direct, never through the proxy.
+    public bool? AllDirectDns { get; set; }
     public bool? UseSystemHosts { get; set; }
     public bool? AddCommonHosts { get; set; }
     public bool? FakeIP { get; set; }

@@ -111,6 +111,10 @@ public sealed class AppManager
 
         Task.Run(async () => await ConfigTextHandler.MigrateConfigText()).Wait();
 
+        // Local patch (Clash alignment): one-time defaults migration, also
+        // covers a restored old backup without the migration marker.
+        Task.Run(async () => await ConfigDbHandler.MigrateClashAlign()).Wait();
+
         return true;
     }
 

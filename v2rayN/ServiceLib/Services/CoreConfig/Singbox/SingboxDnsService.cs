@@ -43,13 +43,19 @@ public partial class CoreConfigSingboxService
             directDns.domain_resolver = Global.SingboxLocalDNSTag;
         }
 
-        var remoteDnsList = ParseDnsAddresses(simpleDnsItem.RemoteDNS ?? Global.DomainRemoteDNSAddress.First());
+        // Local patch (Clash alignment): with the all-direct DNS switch on, the
+        // "remote" servers are the domestic direct servers and carry no proxy
+        // detour, so every DNS query travels direct.
+        var allDirectDns = simpleDnsItem.AllDirectDns == true;
+        var remoteDnsList = ParseDnsAddresses(allDirectDns
+            ? simpleDnsItem.DirectDNS ?? Global.DomainDirectDNSAddress.First()
+            : simpleDnsItem.RemoteDNS ?? Global.DomainRemoteDNSAddress.First());
         for (var i = 0; i < remoteDnsList.Count; i++)
         {
             var remoteDns = remoteDnsList[i];
             var tag = string.Format(Global.SingboxRemoteDNSTagTemplate, i + 1);
             remoteDns.tag = tag;
-            remoteDns.detour = Global.ProxyTag;
+            remoteDns.detour = allDirectDns ? null : Global.ProxyTag;
             remoteDns.domain_resolver = Global.SingboxLocalDNSTag;
         }
 
@@ -261,6 +267,16 @@ public partial class CoreConfigSingboxService
             });
         }
 
+        if (simpleDnsItem.BlockAAAAQuery == true)
+        {
+            _coreConfig.dns.rules.Add(new()
+            {
+                query_type = [28],
+                action = "predefined",
+                rcode = "NOERROR",
+            });
+        }
+
         if (simpleDnsItem.FakeIP == true && simpleDnsItem.GlobalFakeIp != false)
         {
             var fakeipFilterRule =
@@ -285,16 +301,6 @@ public partial class CoreConfigSingboxService
             _coreConfig.dns.rules.Add(rule4Fake);
         }
 
-        if (simpleDnsItem.BlockAAAAQuery == true)
-        {
-            _coreConfig.dns.rules.Add(new()
-            {
-                query_type = [28],
-                action = "predefined",
-                rcode = "NOERROR",
-            });
-        }
-
         var routing = context.RoutingItem;
         if (routing == null)
         {
@@ -306,7 +312,7 @@ public partial class CoreConfigSingboxService
         var remoteDnsList = _coreConfig.dns.servers
             .Where(s => s.tag?.StartsWith(Global.SingboxRemoteDNSTagPrefix) == true).ToList();
 
-        var rules = JsonUtils.Deserialize<List<RulesItem>>(routing.RuleSet) ?? [];
+        var rules = RoutingRuleUtils.GetEffectiveRules(routing, _config.RoutingBasicItem);
         var expectedIPCidr = new HashSet<string>();
         var expectedIPsRegions = new HashSet<string>();
         var regionName = string.Empty;
@@ -697,12 +703,16 @@ public partial class CoreConfigSingboxService
 
     private bool UseDirectDns()
     {
+        if (context.SimpleDnsItem.AllDirectDns == true)
+        {
+            return true;
+        }
         var routing = context.RoutingItem;
         if (routing == null)
         {
             return false;
         }
-        var rules = JsonUtils.Deserialize<List<RulesItem>>(routing.RuleSet) ?? [];
+        var rules = RoutingRuleUtils.GetEffectiveRules(routing, _config.RoutingBasicItem);
 
         var lastRule = rules.LastOrDefault(it => it.Enabled && it.RuleType != ERuleType.DNS);
         if (RoutingRuleUtils.IsCatchAllRule(lastRule))

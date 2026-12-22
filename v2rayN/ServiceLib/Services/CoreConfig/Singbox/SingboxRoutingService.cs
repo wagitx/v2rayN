@@ -260,7 +260,7 @@ public partial class CoreConfigSingboxService
             var ipRules = new List<RulesItem>();
             if (routing != null)
             {
-                var rules = JsonUtils.Deserialize<List<RulesItem>>(routing.RuleSet);
+                var rules = RoutingRuleUtils.GetEffectiveRules(routing, _config.RoutingBasicItem);
                 foreach (var item1 in rules ?? [])
                 {
                     if (!item1.Enabled)

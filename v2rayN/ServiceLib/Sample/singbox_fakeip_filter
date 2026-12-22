@@ -48,6 +48,7 @@
   "domain_suffix": [
     "126.net",
     "3gppnetwork.org",
+    "arpa",
     "battle.net",
     "battlenet.com.cn",
     "cdn.nintendo.net",
@@ -77,6 +78,7 @@
     "nflxvideo.net",
     "oray.com",
     "orayimg.com",
+    "private",
     "router.asus.com",
     "sandai.net",
     "square-enix.com",

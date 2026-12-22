@@ -23,6 +23,7 @@ public partial class RoutingSettingViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> RoutingAdvancedRemoveCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RoutingAdvancedSetDefaultCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RoutingAdvancedImportRulesCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> ForceRoutingCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
@@ -55,6 +56,10 @@ public partial class RoutingSettingViewModel : MyReactiveObject
         RoutingAdvancedImportRulesCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await RoutingAdvancedImportRules();
+        });
+        ForceRoutingCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ForceRoutingAsync();
         });
         MoveTopCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -203,13 +208,21 @@ public partial class RoutingSettingViewModel : MyReactiveObject
         }
     }
 
+    // Local patch (Clash alignment): one-click import now takes an ACL4SSR
+    // complete config link/file instead of regenerating the built-in sets.
     private async Task RoutingAdvancedImportRules()
     {
-        if (await ConfigDbHandler.InitRouting(true) == 0)
-        {
-            await RefreshRoutingItems();
-            IsModified = true;
-        }
+        var viewModel = new AclImportViewModel();
+        await AppManager.Instance.WindowDialog.ShowDialogAsync(viewModel);
+        await RefreshRoutingItems();
+        IsModified = true;
+    }
+
+    private async Task ForceRoutingAsync()
+    {
+        var viewModel = new ForceRoutingViewModel();
+        await AppManager.Instance.WindowDialog.ShowDialogAsync(viewModel);
+        IsModified = true;
     }
 
     public async Task MoveRouting(EMove eMove)

@@ -1,0 +1,68 @@
+<Window
+    x:Class="v2rayN.Desktop.Views.ForceRoutingWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:resx="clr-namespace:ServiceLib.Resx;assembly=ServiceLib"
+    xmlns:vms="clr-namespace:ServiceLib.ViewModels;assembly=ServiceLib"
+    Title="强制直连/代理"
+    Width="760"
+    Height="560"
+    x:DataType="vms:ForceRoutingViewModel"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterScreen">
+
+    <DockPanel Margin="{StaticResource Margin8}">
+        <StackPanel
+            Margin="{StaticResource Margin4}"
+            HorizontalAlignment="Center"
+            DockPanel.Dock="Bottom"
+            Orientation="Horizontal">
+            <Button
+                x:Name="btnSave"
+                MinWidth="100"
+                Content="{x:Static resx:ResUI.TbConfirm}"
+                IsDefault="True" />
+            <Button
+                x:Name="btnCancel"
+                MinWidth="100"
+                Margin="{StaticResource MarginLr8}"
+                Content="{x:Static resx:ResUI.TbCancel}"
+                IsCancel="True" />
+        </StackPanel>
+
+        <TextBlock
+            Margin="{StaticResource Margin4}"
+            DockPanel.Dock="Top"
+            Text="一行一个域名，裸域名按后缀匹配，也可写 keyword:/full: 前缀或 IP/CIDR。两份列表排在所有路由规则最前面（代理列表在前），DNS 自动跟随。存本地配置。"
+            TextWrapping="Wrap" />
+
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,*">
+            <TextBlock
+                Grid.Row="0"
+                Grid.Column="0"
+                Margin="{StaticResource Margin4}"
+                Text="强制代理" />
+            <TextBlock
+                Grid.Row="0"
+                Grid.Column="1"
+                Margin="{StaticResource Margin4}"
+                Text="强制直连" />
+            <TextBox
+                x:Name="txtForceProxy"
+                Grid.Row="1"
+                Grid.Column="0"
+                Margin="{StaticResource Margin4}"
+                AcceptsReturn="True"
+                TextWrapping="NoWrap"
+                VerticalContentAlignment="Top" />
+            <TextBox
+                x:Name="txtForceDirect"
+                Grid.Row="1"
+                Grid.Column="1"
+                Margin="{StaticResource Margin4}"
+                AcceptsReturn="True"
+                TextWrapping="NoWrap"
+                VerticalContentAlignment="Top" />
+        </Grid>
+    </DockPanel>
+</Window>

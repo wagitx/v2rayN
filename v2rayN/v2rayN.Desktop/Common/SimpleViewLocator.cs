@@ -12,6 +12,8 @@ public class SimpleViewLocator : IDataTemplate
 
     private SimpleViewLocator()
     {
+        RegisterViewFactory<AclImportViewModel, AclImportWindow>();
+        RegisterViewFactory<ForceRoutingViewModel, ForceRoutingWindow>();
         RegisterViewFactory<AddGroupServerViewModel, AddGroupServerWindow>();
         RegisterViewFactory<AddServer2ViewModel, AddServer2Window>();
         RegisterViewFactory<AddServerViewModel, AddServerWindow>();

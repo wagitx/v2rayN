@@ -1,0 +1,89 @@
+[
+  {
+    "remarks": "广告拦截",
+    "outboundTag": "block",
+    "domain": [
+      "geosite:category-ads-all"
+    ]
+  },
+  {
+    "remarks": "微软直连",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:microsoft"
+    ]
+  },
+  {
+    "remarks": "苹果直连",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:apple"
+    ]
+  },
+  {
+    "remarks": "私网IP直连",
+    "outboundTag": "direct",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "remarks": "私网域名直连",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:private"
+    ]
+  },
+  {
+    "remarks": "国内公共DNS直连",
+    "outboundTag": "direct",
+    "domain": [
+      "domain:alidns.com",
+      "domain:doh.pub",
+      "domain:dot.pub"
+    ]
+  },
+  {
+    "remarks": "国外域名代理",
+    "outboundTag": "proxy",
+    "domain": [
+      "geosite:google",
+      "geosite:youtube",
+      "geosite:netflix",
+      "geosite:telegram",
+      "geosite:facebook",
+      "geosite:twitter",
+      "geosite:github",
+      "geosite:openai",
+      "geosite:spotify",
+      "geosite:discord",
+      "geosite:twitch",
+      "geosite:tiktok"
+    ]
+  },
+  {
+    "remarks": "国外IP代理",
+    "outboundTag": "proxy",
+    "ip": [
+      "geoip:google",
+      "geoip:netflix",
+      "geoip:telegram",
+      "geoip:facebook",
+      "geoip:twitter"
+    ]
+  },
+  {
+    "remarks": "中国域名直连",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:cn"
+    ]
+  },
+  {
+    "remarks": "中国IP直连",
+    "outboundTag": "direct",
+    "ip": [
+      "geoip:cn"
+    ]
+  }
+]

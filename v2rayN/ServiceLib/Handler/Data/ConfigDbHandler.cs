@@ -2552,11 +2552,156 @@ public static class ConfigDbHandler
         };
         await AddBatchRoutingRules(item1, EmbedUtils.GetEmbedText(Global.CustomRoutingFileName + "global"));
 
+        // Local patch (Clash alignment): ACL4SSR-effect preset, fallback proxy.
+        var item4 = new RoutingItem()
+        {
+            Remarks = ClashAlignPresetRemarks,
+            Url = string.Empty,
+            Sort = maxSort + 4,
+            RuleVersion = RoutingItem.CurrentRuleVersion,
+            DomainStrategy = Global.IPIfNonMatch,
+            FinalOutboundTag = Global.ProxyTag,
+        };
+        await AddBatchRoutingRules(item4, EmbedUtils.GetEmbedText(Global.CustomRoutingFileName + "clashalign"));
+
         if (!blImportAdvancedRules)
         {
             await SetDefaultRouting(item2);
         }
         return 0;
+    }
+
+    // ---- Local patch (Clash alignment) ----
+
+    public const string ClashAlignPresetRemarks = "V4-对齐ACL4SSR(ClashAlign)";
+
+    /// <summary>
+    /// Make sure the ACL4SSR-effect preset exists (existing installs only have
+    /// the upstream three) and return it. User routing profiles are untouched.
+    /// </summary>
+    public static async Task<RoutingItem> EnsureClashAlignPreset()
+    {
+        var items = await ConfigDbQuery.RoutingItems();
+        var preset = items.FirstOrDefault(it => it.Remarks == ClashAlignPresetRemarks);
+        if (preset != null)
+        {
+            return preset;
+        }
+        preset = new RoutingItem()
+        {
+            Remarks = ClashAlignPresetRemarks,
+            Url = string.Empty,
+            Sort = items.Count + 1,
+            RuleVersion = RoutingItem.CurrentRuleVersion,
+            DomainStrategy = Global.IPIfNonMatch,
+            FinalOutboundTag = Global.ProxyTag,
+        };
+        await AddBatchRoutingRules(preset, EmbedUtils.GetEmbedText(Global.CustomRoutingFileName + "clashalign"));
+        return preset;
+    }
+
+    /// <summary>
+    /// Pure part of the one-time Clash alignment migration: apply the agreed
+    /// DNS / sniffing / routing defaults to the config object. Returns false
+    /// when the migration marker says it already ran (idempotent).
+    /// </summary>
+    public static bool ApplyClashAlignConfig(Config config)
+    {
+        config.RoutingBasicItem ??= new();
+        if (config.RoutingBasicItem.ClashAlignVersion >= 1)
+        {
+            return false;
+        }
+        config.RoutingBasicItem.DomainStrategy = Global.IPIfNonMatch;
+
+        config.SimpleDNSItem ??= InitBuiltinSimpleDNS();
+        var dns = config.SimpleDNSItem;
+        dns.AllDirectDns = true;
+        dns.DirectDNS = "223.5.5.5,119.29.29.29";
+        dns.RemoteDNS = "223.5.5.5,119.29.29.29";
+        dns.BootstrapDNS = "223.5.5.5";
+        dns.FakeIP = true;
+        dns.GlobalFakeIp = true;
+        dns.BlockAAAAQuery = true;
+        dns.AddCommonHosts = true;
+
+        if (config.Inbound is { Count: > 0 })
+        {
+            var inbound = config.Inbound.First();
+            inbound.SniffingEnabled = true;
+            inbound.DestOverride = ["http", "tls", "quic"];
+            inbound.RouteOnly = false;
+            inbound.AllowLANConn = false;
+        }
+
+        config.TunModeItem ??= new();
+        config.TunModeItem.EnableIPv6Address = false;
+        config.TunModeItem.XrayRouteOnly = false;
+
+        config.Mux4RayItem ??= new();
+        config.Mux4RayItem.XudpProxyUDP443 = "allow";
+
+        config.RoutingBasicItem.ClashAlignVersion = 1;
+        return true;
+    }
+
+    /// <summary>
+    /// One-time migration for configs that predate the Clash alignment
+    /// defaults, including a restored old backup (guiNConfig.json/guiNDB.db):
+    /// the marker lives in the config itself, so an old backup without it is
+    /// migrated on first start, and the migrated config is never touched
+    /// again. Original files are backed up first; nodes, subscriptions and
+    /// user routing profiles are preserved, only the agreed fields change and
+    /// the ACL4SSR-effect preset becomes the active routing profile.
+    /// </summary>
+    public static async Task MigrateClashAlign()
+    {
+        try
+        {
+            var config = CurrentConfig;
+            if (config?.RoutingBasicItem == null || config.RoutingBasicItem.ClashAlignVersion >= 1)
+            {
+                return;
+            }
+
+            BackupConfigFilesForClashAlign();
+
+            if (!ApplyClashAlignConfig(config))
+            {
+                return;
+            }
+
+            var items = await ConfigDbQuery.RoutingItems();
+            if (items.Count == 0)
+            {
+                await InitBuiltinRouting();
+            }
+            var preset = await EnsureClashAlignPreset();
+            await SetDefaultRouting(preset);
+
+            await SaveConfig();
+            Logging.SaveLog("MigrateClashAlign: alignment defaults applied, preset activated");
+        }
+        catch (Exception ex)
+        {
+            Logging.SaveLog("MigrateClashAlign", ex);
+        }
+    }
+
+    private static void BackupConfigFilesForClashAlign()
+    {
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        foreach (var name in new[] { Global.ConfigFileName, "guiNDB.db" })
+        {
+            var source = Utils.GetConfigPath(name);
+            if (!File.Exists(source))
+            {
+                continue;
+            }
+            var target = Utils.GetBackupPath($"{name}.bak-clashalign-{stamp}");
+            File.Copy(source, target, overwrite: false);
+            Logging.SaveLog($"MigrateClashAlign: backed up {name} to {target}");
+        }
     }
 
     /// <summary>

@@ -91,12 +91,93 @@
   新节点 Cert/CertSha 为空而旧节点有时拷贝过来并 `UpdateAllAsync` 落库，
   避免自动获取的 PEM 被订阅刷新冲掉。
 
+### P6 强制直连/代理列表（对齐 Clash 脚本覆写）
+
+- 状态：已改已测（生成配置测试，见变更日志）
+- 文件：`Models/Configs/ConfigItems.cs`（RoutingBasicItem 加
+  ForceProxyDomains/ForceDirectDomains，存本地 guiNConfig.json 不进仓库）、
+  `Common/RoutingRuleUtils.cs`（ParseForcedList/BuildForcedRules/
+  GetEffectiveRules）、双内核路由与 DNS 生成共 5 处读规则改走
+  GetEffectiveRules（V2rayRoutingService、V2rayDnsService、
+  SingboxRoutingService、SingboxDnsService 两处）、
+  `ViewModels/ForceRoutingViewModel.cs` + Desktop `ForceRoutingWindow`
+  （路由设置顶部菜单「强制直连/代理」按钮，两块文本框一行一条）
+- 规则：裸域名后缀匹配（domain:），keyword:/full:/domain:/regexp:/
+  geosite: 原样，IP/CIDR/geoip: 走 IP 条件；域名与 IP 分开成两条规则
+  （同条是 AND）。生成时前置最前，代理列表在直连列表前，RuleType=ALL
+  使 DNS 分流自动派生，双内核一致。列表默认空，用户粘贴一次。
+- 不改：Clash(mihomo) 内核生成不套强制列表；测速配置不套。
+
+### P7 内置预设「对齐 ACL4SSR」+ 一次性迁移（认旧备份）
+
+- 状态：已改已测（纯配置迁移与预设内容有测试；DB/备份路径未实机测）
+- 文件：`Sample/custom_routing_clashalign`（新预设：广告拦截、
+  微软/苹果强制直连、私网直连、国内公共 DNS 直连、google/AI/油管/
+  奈飞/电报等国外代理、geosite:cn + geoip:cn 直连，不含阻断
+  udp443；兜底代理 FinalOutboundTag=proxy，DomainStrategy=IPIfNonMatch）、
+  `ServiceLib.csproj`（嵌入资源）、`Handler/Data/ConfigDbHandler.cs`
+  （InitBuiltinRouting 加第四套、EnsureClashAlignPreset、
+  ApplyClashAlignConfig 纯函数、MigrateClashAlign）、
+  `Manager/AppManager.cs`（InitComponents 调用迁移）
+- 迁移：标记 RoutingBasicItem.ClashAlignVersion 存配置本身。启动发现
+  缺标记（含导入旧备份 guiNConfig.json/guiNDB.db）即迁移一次：
+  先把两文件备份到 guiBackups/*.bak-clashalign-时间戳，再改约定字段
+  （IPIfNonMatch、全国内直连开、DNS 223.5.5.5/119.29.29.29、fake-ip
+  开+全局、拦截 AAAA、hosts 开、嗅探 http/tls/quic、RouteOnly 关
+  含 TUN XrayRouteOnly、局域网关、TUN IPv6 关、XudpProxyUDP443=allow），
+  确保预设存在并切为当前规则集。节点、订阅、用户自有规则集保留；
+  标记置 1 后永不重迁，用户之后改的设置不被覆盖。
+
+### P8 DNS 全国内直连开关 + fake-ip 黑名单 + AAAA 拦截顺序
+
+- 状态：已改已测（双内核生成配置测试）
+- 文件：`Models/Configs/ConfigItems.cs`（SimpleDNSItem.AllDirectDns）、
+  `ViewModels/DNSSettingViewModel.cs` + Desktop DNS 设置基本页加
+  「全国内直连」开关行、V2rayDnsService、SingboxDnsService、
+  `Sample/singbox_fakeip_filter`（补 arpa/private 后缀）
+- 改法：开关开时 Xray 远程 DNS 列表换国内直连列表、DNS 出站改直连
+  （不再跟兜底走代理）；sing-box 远程服务器换国内地址且去掉
+  detour=proxy、dns.final=直连。Xray 全局 fake-ip 改黑名单制：
+  fakedns 匹配 keyword:.（全域名），排除项 geosite:private、
+  domain:lan/local/arpa/localhost、keyword:ntp 由排在 fakedns 前的
+  国内直连服务器真实解析。sing-box 拦截 AAAA 规则移到 fake-ip
+  规则之前，AAAA 不再拿到 fake 答案（Xray 已有 queryStrategy=UseIPv4）。
+
+### P9 一键导入改贴 ACL4SSR 完整配置
+
+- 状态：已改已测（转换逻辑测试；下载与窗口未实机测）
+- 文件：`Services/Acl4SsrImportService.cs`（新增）、
+  `ViewModels/AclImportViewModel.cs` + Desktop `AclImportWindow`、
+  `ViewModels/RoutingSettingViewModel.cs`（一键导入按钮改开导入窗口，
+  不再重新生成内置三套）、`ViewModels/RoutingRuleSettingViewModel.cs`
+  （规则集 Url 是 ACL 链接时重新拉取走 ACL 转换刷新）
+- 规则：只认带 rule-providers + rules 的完整 YAML（链接或本地文件），
+  不符合直接提示，不支持单个 .list。逐个下载 provider 展开转换
+  （DOMAIN-SUFFIX->domain:、DOMAIN->full:、DOMAIN-KEYWORD->keyword:、
+  IP-CIDR/6->Ip、GEOIP->geoip:、GEOSITE->geosite:、PROCESS-NAME->Process、
+  DST-PORT->Port、MATCH->兜底出站；domain/ipcidr/classical 三种
+  behavior 都支持，大列表 5000 一条分片）。分组按文件自己默认走：
+  节点选择/漏网之鱼->代理、全球直连->直连、全球拦截/应用净化->拦截，
+  其余分组按其首项递归。新建规则集并自动切换，旧的保留，链接存
+  Url 字段。SRC-IP-CIDR 等无对应项的规则跳过并计数提示。
+  导入不套 P7 默认预设，完全按文件走。
+- 不做：Dialer 前置代理组（v2rayN 本身有前置代理）。
+
+### P10 界面文案硬编码中文
+
+- 状态：已改
+- 新窗口与新开关的文案直接写中文，不进 ResUI 资源（免四语资源文件
+  冲突）；同步上游时这几处界面文件按本文档清单核对。
+  WPF（v2rayN.Windows）未加新窗口，desktop 版为准。
+
 ## 不改的
 
 - 不发明非标准扩展参数（如 SS plugin 私加 pcs）：换客户端用不了。
   SS 的标准通道是 v2ray-plugin 的 `certRaw=`（master 已支持导入导出）。
-- 不改界面布局，不改其他协议，不改上游的证书校验策略本身
+- 不改其他协议，不改上游的证书校验策略本身
   （P4 只在指纹与订阅声明一致时接受自签证书）。
+- 界面布局只动 P6/P8/P9 列出的入口（路由设置顶部按钮、DNS 开关行、
+  两个新窗口），其余不动。
 
 ## 验收
 
@@ -154,3 +235,13 @@ SNI 与地址不同）为样本：
   SS plugin 带 tls、sni、skip-cert-verify、certRaw（自动取的
   固定证书）、mux。P1–P4 实机验证完成；P5 订阅更新保留证书
   尚未单独实机验证。
+
+- 2026-12-23（上海时间）：P6–P10 本地改完（对齐 Clash 一期）。
+  新增测试 `ServiceLib.Tests/CoreConfig/ClashAlignTests.cs` 7 个全过
+  （强制列表解析/顺序、预设内容、迁移幂等、双内核生成配置的强制
+  前置/全国内直连/fake-ip/AAAA、ACL 转换与格式拒绝）；CoreConfig
+  相关 136 个、Routing 相关 30 个、P1/P2 测试 2 个全过；
+  ServiceLib 与 v2rayN.Desktop 本机编译通过（Desktop 需先
+  git submodule update --init 拉 GlobalHotKeys）。未测：窗口实机
+  操作、ACL 真实链接下载、迁移的 DB/备份落盘路径、TUN 实机、
+  arm64。发布走 8.0.6-fix.1。

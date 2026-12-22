@@ -103,11 +103,14 @@ public partial class CoreConfigV2rayService
 
             var finalRule = BuildFinalRule();
             dnsItem.tag = Global.DnsTag;
+            // Local patch (Clash alignment): with the all-direct DNS switch on,
+            // DNS traffic itself also travels direct instead of via the proxy.
+            var allDirectDns = simpleDnsItem.AllDirectDns == true;
             _coreConfig.routing.rules.Add(new()
             {
                 inboundTag = [Global.DnsTag],
-                outboundTag = finalRule.outboundTag,
-                balancerTag = finalRule.balancerTag,
+                outboundTag = allDirectDns ? Global.DirectTag : finalRule.outboundTag,
+                balancerTag = allDirectDns ? null : finalRule.balancerTag,
             });
 
             _coreConfig.dns = (JsonObject)JsonUtils.SerializeToNode(dnsItem);
@@ -177,10 +180,15 @@ public partial class CoreConfigV2rayService
 
     private DnsRoutingPlan BuildDnsRoutingPlan(SimpleDNSItem simpleDnsItem)
     {
+        // Local patch (Clash alignment): all-direct DNS uses the domestic
+        // direct servers for every query, remote list included.
+        var directDns = ParseDnsAddresses(simpleDnsItem.DirectDNS, Global.DomainDirectDNSAddress.First());
         var plan = new DnsRoutingPlan
         {
-            DirectDns = ParseDnsAddresses(simpleDnsItem.DirectDNS, Global.DomainDirectDNSAddress.First()),
-            RemoteDns = ParseDnsAddresses(simpleDnsItem.RemoteDNS, Global.DomainRemoteDNSAddress.First()),
+            DirectDns = directDns,
+            RemoteDns = simpleDnsItem.AllDirectDns == true
+                ? directDns
+                : ParseDnsAddresses(simpleDnsItem.RemoteDNS, Global.DomainRemoteDNSAddress.First()),
             BootstrapDns = ParseDnsAddresses(simpleDnsItem.BootstrapDNS, Global.DomainPureIPDNSAddress.First()),
         };
 
@@ -214,11 +222,12 @@ public partial class CoreConfigV2rayService
             plan.ExpectedRegions.Add(region);
         }
 
-        var rules = JsonUtils.Deserialize<List<RulesItem>>(context.RoutingItem?.RuleSet) ?? [];
+        var rules = RoutingRuleUtils.GetEffectiveRules(context.RoutingItem, _config.RoutingBasicItem);
         // The core stops at the first matching rule, so only the first catch-all rule
         // decides whether the default DNS path goes direct.
         var catchAll = rules.FirstOrDefault(it => RoutingRuleUtils.IsCatchAllRule(it));
-        plan.UseDirectDns = (catchAll?.OutboundTag
+        plan.UseDirectDns = simpleDnsItem.AllDirectDns == true
+            || (catchAll?.OutboundTag
             ?? RoutingRuleUtils.GetFinalOutboundTag(context.RoutingItem)) == Global.DirectTag;
         CollectRoutingDomains(rules, plan);
 
@@ -233,14 +242,17 @@ public partial class CoreConfigV2rayService
             return fakeIPMatchDomain;
         }
 
-        fakeIPMatchDomain.UnionWith(plan.ProxyDomainList);
-        fakeIPMatchDomain.UnionWith(plan.ProxyGeositeList);
         if (simpleDnsItem.GlobalFakeIp != false)
         {
-            fakeIPMatchDomain.UnionWith(plan.DirectDomainList);
-            fakeIPMatchDomain.UnionWith(plan.DirectGeositeList);
-            fakeIPMatchDomain.UnionWith(plan.ExpectedDomainList);
+            // Local patch (Clash alignment): global fake-ip is a blacklist, not
+            // a whitelist. Every dotted domain gets a fake IP; the exclusions
+            // (private/lan/local/arpa/ntp) are served by the direct servers
+            // placed before fakedns in FillDnsServers.
+            fakeIPMatchDomain.Add("keyword:.");
+            return fakeIPMatchDomain;
         }
+        fakeIPMatchDomain.UnionWith(plan.ProxyDomainList);
+        fakeIPMatchDomain.UnionWith(plan.ProxyGeositeList);
         return fakeIPMatchDomain;
     }
 
@@ -338,6 +350,19 @@ public partial class CoreConfigV2rayService
         if (context.ProtectDomainList.Count > 0)
         {
             AddDnsServers(plan.DirectDns, context.ProtectDomainList, true);
+        }
+        if (fakeIPMatchDomain.Contains("keyword:."))
+        {
+            // Fake-ip blacklist exclusions resolve for real, direct.
+            AddDnsServers(plan.DirectDns, new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "geosite:private",
+                "domain:lan",
+                "domain:local",
+                "domain:arpa",
+                "domain:localhost",
+                "keyword:ntp",
+            }, true);
         }
         if (fakeIPMatchDomain.Count > 0)
         {

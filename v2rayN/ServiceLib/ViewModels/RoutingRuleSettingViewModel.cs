@@ -320,6 +320,27 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
 
         using var downloadHandle = await DownloadService.CreateDownloadServiceWithCheck();
         var result = await downloadHandle.TryDownloadString(url);
+
+        // Local patch (Clash alignment): an ACL4SSR profile keeps its source
+        // URL, so re-fetching it re-runs the ACL conversion and replaces the
+        // rules instead of expecting v2rayN JSON.
+        if (result.IsNotEmpty() && result.Contains("rule-providers"))
+        {
+            var acl = await Acl4SsrImportService.ConvertAsync(
+                result,
+                u => downloadHandle.TryDownloadString(u));
+            if (!acl.Success)
+            {
+                NoticeManager.Instance.Enqueue(acl.Message);
+                return;
+            }
+            _rules = acl.Rules;
+            FinalOutboundTag = acl.FinalOutboundTag;
+            RefreshRulesItems();
+            NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
+            return;
+        }
+
         var ret = await AddBatchRoutingRulesAsync(SelectedRouting, result);
         if (ret == 0)
         {
