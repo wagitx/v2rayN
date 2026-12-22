@@ -32,13 +32,13 @@
 
         <StackPanel Margin="{StaticResource Margin4}" Spacing="8">
             <TextBlock
-                Text="只支持 ACL4SSR 完整配置格式（带 rule-providers 与 rules 的 YAML），不支持单个 .list。导入会新建规则集并自动切换，旧规则集保留；分组按导入文件自己的默认选项走。"
+                Text="导入 ACL4SSR 完整配置文件（包含 rule-providers 与 rules 的 YAML），支持在线链接与本地文件，不支持单个规则列表文件。导入后将新建路由规则集并设为当前规则集，原有规则集保留；规则分组按配置文件中的默认选项映射。"
                 TextWrapping="Wrap" />
-            <TextBlock Text="链接" />
+            <TextBlock Text="配置链接" />
             <TextBox
                 x:Name="txtUrl"
                 Watermark="https://…/ACL4SSR_Online_Full.yaml" />
-            <TextBlock Text="或本地文件" />
+            <TextBlock Text="本地文件" />
             <Grid ColumnDefinitions="*,Auto">
                 <TextBox
                     x:Name="txtFilePath"

@@ -2573,7 +2573,7 @@ public static class ConfigDbHandler
 
     // ---- Local patch (Clash alignment) ----
 
-    public const string ClashAlignPresetRemarks = "V4-对齐ACL4SSR(ClashAlign)";
+    public const string ClashAlignPresetRemarks = "V4-对齐ACL4SSR";
 
     /// <summary>
     /// Make sure the ACL4SSR-effect preset exists (existing installs only have

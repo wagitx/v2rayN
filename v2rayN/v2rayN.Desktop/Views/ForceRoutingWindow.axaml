@@ -33,7 +33,7 @@
         <TextBlock
             Margin="{StaticResource Margin4}"
             DockPanel.Dock="Top"
-            Text="一行一个域名，裸域名按后缀匹配，也可写 keyword:/full: 前缀或 IP/CIDR。两份列表排在所有路由规则最前面（代理列表在前），DNS 自动跟随。存本地配置。"
+            Text="强制代理与强制直连规则优先于当前路由规则集生效，其中代理列表优先于直连列表。每行填写一条规则：域名按后缀匹配，支持 keyword:、full:、domain:、regexp:、geosite: 前缀，以及 IP、CIDR 和 geoip: 规则。保存后同时应用于路由与 DNS 分流，配置保存在本地。"
             TextWrapping="Wrap" />
 
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,*">
