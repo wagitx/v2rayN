@@ -8,6 +8,12 @@ public partial class CoreConfigSingboxService(CoreConfigContext context)
 
     private SingboxConfig _coreConfig = new();
 
+    // Local patch (Clash alignment): forced proxy/direct lists become named
+    // inline rule-sets so the connections view shows the name instead of
+    // the whole domain list.
+    private readonly Dictionary<string, Ruleset4Sbox> _forcedInlineRulesets = new();
+    private readonly HashSet<string> _forcedInlineSeenIds = new();
+
     #region public gen function
 
     public RetResult GenerateClientConfigContent()

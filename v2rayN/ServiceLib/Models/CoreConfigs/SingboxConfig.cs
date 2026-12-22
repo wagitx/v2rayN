@@ -326,6 +326,7 @@ public class Ruleset4Sbox
     public string? url { get; set; }
     public string? http_client { get; set; }
     public string? update_interval { get; set; }
+    public List<Rule4Sbox>? rules { get; set; }
 }
 
 public class HttpClient4Sbox : BaseServer4Sbox;

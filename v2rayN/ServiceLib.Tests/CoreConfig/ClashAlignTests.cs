@@ -183,15 +183,24 @@ public class ClashAlignTests
         await result.Success.Should().BeTrue();
         var cfg = JsonUtils.Deserialize<SingboxConfig>(result.Data!.ToString())!;
 
-        var suffixRules = cfg.route.rules
-            .Where(r => r.domain_suffix is { Count: > 0 })
-            .Select(r => (r.outbound, Suffixes: string.Join(",", r.domain_suffix!)))
+        // Forced lists are named inline rule-sets, referenced by name so
+        // the connections view shows 强制代理/强制直连, not the domain list.
+        var forcedRules = cfg.route.rules
+            .Where(r => r.rule_set?.Any(t => t is "强制代理" or "强制直连") == true)
+            .Select(r => (r.outbound, Tag: r.rule_set!.First(t => t is "强制代理" or "强制直连")))
             .ToList();
-        var proxyIndex = suffixRules.FindIndex(r => r.Suffixes.Contains("pages.dev"));
-        var directIndex = suffixRules.FindIndex(r => r.Suffixes.Contains("jd.com"));
+        var proxyIndex = forcedRules.FindIndex(r => r.Tag == "强制代理");
+        var directIndex = forcedRules.FindIndex(r => r.Tag == "强制直连");
         await (proxyIndex >= 0 && proxyIndex < directIndex).Should().BeTrue();
-        await suffixRules[proxyIndex].outbound.Should().BeEqualTo(Global.ProxyTag);
-        await suffixRules[directIndex].outbound.Should().BeEqualTo(Global.DirectTag);
+        await forcedRules[proxyIndex].outbound.Should().BeEqualTo(Global.ProxyTag);
+        await forcedRules[directIndex].outbound.Should().BeEqualTo(Global.DirectTag);
+        var inlineProxy = cfg.route.rule_set!.First(r => r.tag == "强制代理");
+        await inlineProxy.type.Should().BeEqualTo("inline");
+        await inlineProxy.rules!.Any(r => r.domain_suffix?.Contains("pages.dev") == true).Should().BeTrue();
+        var inlineDirect = cfg.route.rule_set!.First(r => r.tag == "强制直连");
+        await inlineDirect.rules!.Any(r => r.domain_suffix?.Contains("jd.com") == true).Should().BeTrue();
+        await inlineDirect.rules!.Any(r => r.domain_keyword?.Contains("example-direct") == true).Should().BeTrue();
+        await inlineDirect.rules!.Any(r => r.ip_cidr?.Contains("127.0.0.0/8") == true).Should().BeTrue();
         await cfg.route.final.Should().BeEqualTo(Global.ProxyTag);
 
         // Every DNS server is domestic and none detours through the proxy.

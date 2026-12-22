@@ -74,7 +74,7 @@ public partial class CoreConfigSingboxService
         var containRemoteRuleset = false;
         foreach (var item in new HashSet<string>(ruleSets))
         {
-            if (item.IsNullOrEmpty())
+            if (item.IsNullOrEmpty() || _forcedInlineRulesets.ContainsKey(item))
             { continue; }
             var customRuleset = customRulesets.FirstOrDefault(t => t.tag != null && t.tag.Equals(item));
             if (customRuleset is null)
@@ -109,6 +109,10 @@ public partial class CoreConfigSingboxService
             }
             _coreConfig.route.rule_set.Add(customRuleset);
         }
+
+        // Local patch (Clash alignment): named inline rule-sets for the
+        // forced proxy/direct lists.
+        _coreConfig.route.rule_set.AddRange(_forcedInlineRulesets.Values);
 
         if (containRemoteRuleset)
         {

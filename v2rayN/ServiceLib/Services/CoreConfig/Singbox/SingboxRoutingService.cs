@@ -363,6 +363,11 @@ public partial class CoreConfigSingboxService
             item.OutboundTag = GenRoutingUserRuleOutbound(item.OutboundTag ?? Global.ProxyTag);
             var rules = _coreConfig.route.rules;
 
+            if (item.Id?.StartsWith("forced-") == true && GenForcedInlineRule(item))
+            {
+                return;
+            }
+
             var baseRule = new Rule4Sbox();
             if (!item.Port.IsNullOrEmpty())
             {
@@ -461,6 +466,77 @@ public partial class CoreConfigSingboxService
         {
             Logging.SaveLog(_tag, ex);
         }
+    }
+
+// Local patch (Clash alignment): emit a forced proxy/direct rule as a
+    // reference to a named inline rule-set (tag = 强制代理/强制直连) holding
+    // the list entries, so sing-box describes the connection by that name.
+    // geosite:/geoip: entries stay as rule-set references on the same rule.
+    private bool GenForcedInlineRule(RulesItem item)
+    {
+        var tag = item.Remarks.NullIfEmpty();
+        if (tag == null)
+        {
+            return false;
+        }
+        var domainRule = BuildDomainRule(item.Domain);
+        var ipRule = BuildIpRule(item.Ip);
+        if (domainRule == null && ipRule == null)
+        {
+            return false;
+        }
+
+        var headless = new List<Rule4Sbox>();
+        if (domainRule?.domain is { Count: > 0 })
+        {
+            headless.Add(new Rule4Sbox { domain = domainRule.domain });
+        }
+        if (domainRule?.domain_suffix is { Count: > 0 })
+        {
+            headless.Add(new Rule4Sbox { domain_suffix = domainRule.domain_suffix });
+        }
+        if (domainRule?.domain_keyword is { Count: > 0 })
+        {
+            headless.Add(new Rule4Sbox { domain_keyword = domainRule.domain_keyword });
+        }
+        if (domainRule?.domain_regex is { Count: > 0 })
+        {
+            headless.Add(new Rule4Sbox { domain_regex = domainRule.domain_regex });
+        }
+        if (ipRule?.ip_cidr is { Count: > 0 })
+        {
+            headless.Add(new Rule4Sbox { ip_cidr = ipRule.ip_cidr });
+        }
+
+        var rule = new Rule4Sbox();
+        if (headless.Count > 0)
+        {
+            rule.rule_set = [tag];
+            if (_forcedInlineSeenIds.Add(item.Id!))
+            {
+                if (!_forcedInlineRulesets.TryGetValue(tag, out var definition))
+                {
+                    definition = new Ruleset4Sbox { type = "inline", tag = tag, rules = [] };
+                    _forcedInlineRulesets[tag] = definition;
+                }
+                definition.rules!.AddRange(headless);
+            }
+        }
+        if (domainRule?.geosite is { Count: > 0 })
+        {
+            rule.geosite = domainRule.geosite;
+        }
+        if (ipRule?.geoip is { Count: > 0 })
+        {
+            rule.geoip = ipRule.geoip;
+        }
+        if (rule.rule_set == null && rule.geosite == null && rule.geoip == null)
+        {
+            return false;
+        }
+        ApplyOutbound(rule, item.OutboundTag);
+        _coreConfig.route.rules.Add(rule);
+        return true;
     }
 
     private static Rule4Sbox? BuildDomainRule(List<string>? domains)
