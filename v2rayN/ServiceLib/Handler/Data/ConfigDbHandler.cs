@@ -2659,17 +2659,43 @@ public static class ConfigDbHandler
         try
         {
             var config = CurrentConfig;
-            if (config?.RoutingBasicItem == null || config.RoutingBasicItem.ClashAlignVersion >= 1)
+            if (config?.RoutingBasicItem == null)
+            {
+                return;
+            }
+
+            // Forced lists live in guiConfigs/clashAlign.json (travels with
+            // the backup zip, untouched by the official build); load them
+            // into the runtime config on every start.
+            var store = ClashAlignStore.Load();
+            if (store != null)
+            {
+                config.RoutingBasicItem.ForceProxyDomains = store.ForceProxyDomains;
+                config.RoutingBasicItem.ForceDirectDomains = store.ForceDirectDomains;
+            }
+
+            // Migrate when either marker is missing: an old backup restored
+            // over this install (local zip or WebDAV, both reboot into this
+            // check) has no marker in guiNConfig.json, and a config that only
+            // ever ran the official build has no clashAlign.json.
+            if (config.RoutingBasicItem.ClashAlignVersion >= 1 && store?.Version >= 1)
             {
                 return;
             }
 
             BackupConfigFilesForClashAlign();
 
+            config.RoutingBasicItem.ClashAlignVersion = 0;
             if (!ApplyClashAlignConfig(config))
             {
                 return;
             }
+            ClashAlignStore.Save(new ClashAlignStore.Data
+            {
+                Version = 1,
+                ForceProxyDomains = config.RoutingBasicItem.ForceProxyDomains,
+                ForceDirectDomains = config.RoutingBasicItem.ForceDirectDomains,
+            });
 
             var items = await ConfigDbQuery.RoutingItems();
             if (items.Count == 0)

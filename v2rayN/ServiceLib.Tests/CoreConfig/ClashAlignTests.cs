@@ -203,6 +203,31 @@ public class ClashAlignTests
         await (aaaaIndex >= 0 && fakeIndex > aaaaIndex).Should().BeTrue();
     }
 
+    [Test]
+    public async Task ClashAlignStore_RoundTrip_ListsAndMarker()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"clashAlign-{Guid.NewGuid():N}.json");
+        try
+        {
+            await ClashAlignStore.Load(path).Should().BeNull();
+            ClashAlignStore.Save(new ClashAlignStore.Data
+            {
+                Version = 1,
+                ForceProxyDomains = "pages.dev",
+                ForceDirectDomains = "jd.com",
+            }, path);
+            var loaded = ClashAlignStore.Load(path);
+            await loaded.Should().NotBeNull();
+            await loaded!.Version.Should().BeEqualTo(1);
+            await loaded.ForceProxyDomains.Should().BeEqualTo("pages.dev");
+            await loaded.ForceDirectDomains.Should().BeEqualTo("jd.com");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private const string AclYaml = """
         mixed-port: 7890
         proxy-groups:

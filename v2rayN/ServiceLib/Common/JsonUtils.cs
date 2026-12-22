@@ -201,6 +201,7 @@ public class JsonUtils
 }
 
 [JsonSerializable(typeof(Config))]
+[JsonSerializable(typeof(ClashAlignStore.Data))]
 [JsonSerializable(typeof(RulesItem))]
 [JsonSerializable(typeof(ProfileItem))]
 [JsonSerializable(typeof(List<RulesItem>))]

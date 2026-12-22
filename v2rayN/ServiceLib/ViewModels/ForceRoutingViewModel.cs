@@ -26,6 +26,14 @@ public partial class ForceRoutingViewModel : MyReactiveObject, ICloseable
     {
         _config.RoutingBasicItem.ForceProxyDomains = ForceProxyText?.Trim();
         _config.RoutingBasicItem.ForceDirectDomains = ForceDirectText?.Trim();
+        // Authoritative copy in guiConfigs/clashAlign.json so the lists ride
+        // along with backup zips and survive the official build.
+        ClashAlignStore.Save(new ClashAlignStore.Data
+        {
+            Version = Math.Max(1, _config.RoutingBasicItem.ClashAlignVersion),
+            ForceProxyDomains = _config.RoutingBasicItem.ForceProxyDomains,
+            ForceDirectDomains = _config.RoutingBasicItem.ForceDirectDomains,
+        });
         await ConfigTextHandler.SaveConfig();
         NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
         RequestClose?.Invoke(this, EventArgs.Empty);

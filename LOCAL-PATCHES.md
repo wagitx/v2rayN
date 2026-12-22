@@ -95,7 +95,9 @@
 
 - 状态：已改已测（生成配置测试，见变更日志）
 - 文件：`Models/Configs/ConfigItems.cs`（RoutingBasicItem 加
-  ForceProxyDomains/ForceDirectDomains，存本地 guiNConfig.json 不进仓库）、
+  ForceProxyDomains/ForceDirectDomains 运行时字段）、
+  `Handler/Data/ClashAlignStore.cs`（权威存储 guiConfigs/clashAlign.json，
+  随备份 zip 走、官方原版不碰、来回切换不丢；不进仓库）、
   `Common/RoutingRuleUtils.cs`（ParseForcedList/BuildForcedRules/
   GetEffectiveRules）、双内核路由与 DNS 生成共 5 处读规则改走
   GetEffectiveRules（V2rayRoutingService、V2rayDnsService、
@@ -119,8 +121,11 @@
   （InitBuiltinRouting 加第四套、EnsureClashAlignPreset、
   ApplyClashAlignConfig 纯函数、MigrateClashAlign）、
   `Manager/AppManager.cs`（InitComponents 调用迁移）
-- 迁移：标记 RoutingBasicItem.ClashAlignVersion 存配置本身。启动发现
-  缺标记（含导入旧备份 guiNConfig.json/guiNDB.db）即迁移一次：
+- 迁移：标记双存（guiNConfig.json 的 RoutingBasicItem.ClashAlignVersion
+  + clashAlign.json 的 Version），任一缺失即迁移一次。旧备份恢复
+  （本地 zip 与 WebDAV 两途径，恢复后都重启进此检查）会带回无标记的
+  guiNConfig.json，从而触发迁移；列表从 clashAlign.json 保留不丢。
+  启动发现缺标记即迁移一次：
   先把两文件备份到 guiBackups/*.bak-clashalign-时间戳，再改约定字段
   （IPIfNonMatch、全国内直连开、DNS 223.5.5.5/119.29.29.29、fake-ip
   开+全局、拦截 AAAA、hosts 开、嗅探 http/tls/quic、RouteOnly 关
@@ -244,4 +249,5 @@ SNI 与地址不同）为样本：
   ServiceLib 与 v2rayN.Desktop 本机编译通过（Desktop 需先
   git submodule update --init 拉 GlobalHotKeys）。未测：窗口实机
   操作、ACL 真实链接下载、迁移的 DB/备份落盘路径、TUN 实机、
-  arm64。发布走 8.0.6-fix.1。
+  arm64。发布走 8.0.6-fix.1；同日按定版把列表/标记改存独立文件
+  clashAlign.json 后以 8.0.6-fix.2 重新发布，fix.1 作废勿用。
