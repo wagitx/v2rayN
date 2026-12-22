@@ -7,6 +7,13 @@
     ]
   },
   {
+    "remarks": "GitHub代理",
+    "outboundTag": "proxy",
+    "domain": [
+      "geosite:github"
+    ]
+  },
+  {
     "remarks": "微软直连",
     "outboundTag": "direct",
     "domain": [
@@ -53,7 +60,6 @@
       "geosite:telegram",
       "geosite:facebook",
       "geosite:twitter",
-      "geosite:github",
       "geosite:openai",
       "geosite:spotify",
       "geosite:discord",

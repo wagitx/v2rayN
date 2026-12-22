@@ -2678,8 +2678,35 @@ public static class ConfigDbHandler
             // over this install (local zip or WebDAV, both reboot into this
             // check) has no marker in guiNConfig.json, and a config that only
             // ever ran the official build has no clashAlign.json.
+            if (config.RoutingBasicItem.ClashAlignVersion >= 2 && store?.Version >= 2)
+            {
+                return;
+            }
+
             if (config.RoutingBasicItem.ClashAlignVersion >= 1 && store?.Version >= 1)
             {
+                // v2: preset rule order fix (geosite:microsoft contains the
+                // github domains, so the foreign-proxy rule must come before
+                // the microsoft/apple direct rules). Refresh the preset's
+                // rules in place; a deleted preset stays deleted, and no
+                // other setting is touched.
+                BackupConfigFilesForClashAlign();
+                var existing = await ConfigDbQuery.RoutingItems();
+                var presetItem = existing.FirstOrDefault(it => it.Remarks == ClashAlignPresetRemarks)
+                    ?? existing.FirstOrDefault(it => it.Remarks == ClashAlignPresetRemarks + "(ClashAlign)");
+                if (presetItem != null)
+                {
+                    await AddBatchRoutingRules(presetItem, EmbedUtils.GetEmbedText(Global.CustomRoutingFileName + "clashalign"));
+                }
+                config.RoutingBasicItem.ClashAlignVersion = 2;
+                ClashAlignStore.Save(new ClashAlignStore.Data
+                {
+                    Version = 2,
+                    ForceProxyDomains = config.RoutingBasicItem.ForceProxyDomains,
+                    ForceDirectDomains = config.RoutingBasicItem.ForceDirectDomains,
+                });
+                await SaveConfig();
+                Logging.SaveLog("MigrateClashAlign: preset rules refreshed to v2");
                 return;
             }
 
@@ -2690,9 +2717,10 @@ public static class ConfigDbHandler
             {
                 return;
             }
+            config.RoutingBasicItem.ClashAlignVersion = 2;
             ClashAlignStore.Save(new ClashAlignStore.Data
             {
-                Version = 1,
+                Version = 2,
                 ForceProxyDomains = config.RoutingBasicItem.ForceProxyDomains,
                 ForceDirectDomains = config.RoutingBasicItem.ForceDirectDomains,
             });

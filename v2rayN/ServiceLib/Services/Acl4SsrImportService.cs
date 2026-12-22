@@ -113,6 +113,21 @@ public static class Acl4SsrImportService
             }
         }
 
+        // The microsoft rule list contains the github domains (Microsoft
+        // owns GitHub) and ACL4SSR files put the microsoft group first, so
+        // github would be captured by the direct rule. Move github provider
+        // rules ahead of microsoft provider rules, like the built-in preset.
+        var microsoftIndex = rules.FindIndex(r => r.Remarks?.Contains("microsoft", StringComparison.OrdinalIgnoreCase) == true);
+        if (microsoftIndex >= 0)
+        {
+            var githubRules = rules.Where(r => r.Remarks?.Contains("github", StringComparison.OrdinalIgnoreCase) == true).ToList();
+            if (githubRules.Count > 0 && rules.IndexOf(githubRules[0]) > microsoftIndex)
+            {
+                rules.RemoveAll(r => githubRules.Contains(r));
+                rules.InsertRange(microsoftIndex, githubRules);
+            }
+        }
+
         if (rules.Count == 0)
         {
             return Fail("没有转换出任何规则，请确认是 ACL4SSR 完整配置格式");

@@ -69,6 +69,12 @@ public class ClashAlignTests
         await rules.Any(r => r.OutboundTag == Global.DirectTag
             && r.Ip?.Contains("geoip:cn") == true).Should().BeTrue();
         await rules.Any(r => r.Port == "443" && r.Network == "udp").Should().BeFalse();
+        // geosite:microsoft contains the github domains, so the foreign
+        // proxy rule must be evaluated before the microsoft direct rule.
+        var githubIndex = rules.FindIndex(r => r.OutboundTag == Global.ProxyTag
+            && r.Domain?.Contains("geosite:github") == true);
+        var microsoftIndex = rules.FindIndex(r => r.Domain?.Contains("geosite:microsoft") == true);
+        await (githubIndex >= 0 && githubIndex < microsoftIndex).Should().BeTrue();
     }
 
     [Test]
@@ -263,9 +269,14 @@ public class ClashAlignTests
             type: http
             behavior: classical
             url: https://example.com/ms.yaml
+          Github:
+            type: http
+            behavior: domain
+            url: https://example.com/github.yaml
         rules:
           - RULE-SET,Reject,全球拦截
           - RULE-SET,Microsoft,微软服务
+          - RULE-SET,Github,节点选择
           - DOMAIN-SUFFIX,example.org,节点选择
           - PROCESS-NAME,WeChat.exe,全球直连
           - RULE-SET,ChinaDomain,全球直连
@@ -282,6 +293,7 @@ public class ClashAlignTests
             ["https://example.com/reject.yaml"] = "payload:\n  - '+.ads.example.com'\n",
             ["https://example.com/china.yaml"] = "payload:\n  - '+.cn-example.com'\n  - 'exact.example.cn'\n",
             ["https://example.com/chinaip.yaml"] = "payload:\n  - '203.0.113.0/24'\n",
+            ["https://example.com/github.yaml"] = "payload:\n  - '+.github.com'\n",
             ["https://example.com/ms.yaml"] = "payload:\n  - 'DOMAIN-SUFFIX,microsoft.com'\n  - 'IP-CIDR,198.51.100.0/24,no-resolve'\n  - 'SRC-IP-CIDR,10.0.0.0/8'\n",
         };
 
@@ -309,6 +321,11 @@ public class ClashAlignTests
         await result.Rules.Any(r => r.OutboundTag == Global.DirectTag
             && r.Ip?.Contains("geoip:cn") == true).Should().BeTrue();
         await result.SkippedCount.Should().BeEqualTo(1);
+        // Github rules move ahead of microsoft rules (microsoft list
+        // contains github domains and would capture them as direct).
+        var githubIndex = result.Rules.FindIndex(r => r.Domain?.Contains("domain:github.com") == true);
+        var microsoftIndex = result.Rules.FindIndex(r => r.Domain?.Contains("domain:microsoft.com") == true);
+        await (githubIndex >= 0 && githubIndex < microsoftIndex).Should().BeTrue();
     }
 
     [Test]
