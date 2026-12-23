@@ -295,3 +295,7 @@ SNI 与地址不同）为样本：
   参数无丢失，定位为 P4 抓到的 CN-only 自签证书 PEM 顶掉
   pcs/insecure 后 SAN 主机名验证失败。按 P11 改双内核生成，
   LocalFixVersion 递增 fix.7，发布 8.0.6-fix.7 待实机验收。
+- 2026-12-23（上海时间）：fix.7 首次发版打包失败，精简时漏了
+  package-zip.yml 的 arch 矩阵（仍打包 arm64，但构建只产 x64，
+  Restore build artifacts 失败）。补 archs 输入（默认双架构，
+  desktop 发版只传 x64），与 build.yml 同写法后重新发版。

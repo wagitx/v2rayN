@@ -13,6 +13,10 @@ on:
         required: false
         type: boolean
         default: false
+      archs:
+        required: false
+        type: string
+        default: '["x64", "arm64"]'
     secrets:
       GPG_PRIVATE_KEY:
         required: true
@@ -26,7 +30,7 @@ jobs:
     name: package x64 arm64
     strategy:
       matrix:
-        arch: [ x64, arm64 ]
+        arch: ${{ fromJSON(inputs.archs) }}
     runs-on: ubuntu-latest
     env:
       Target: |- 
@@ -110,7 +114,7 @@ jobs:
     needs: package
     strategy:
       matrix:
-        arch: [ x64, arm64 ]
+        arch: ${{ fromJSON(inputs.archs) }}
     uses: ./.github/workflows/upload-sign.yml
     with:
       release_tag: ${{ inputs.release_tag }}
