@@ -268,3 +268,8 @@ SNI 与地址不同）为样本：
   每次发 fix 版先把该常量改成新序号）；规则集设置里规则启用勾选框
   去掉只读、可直接点击切换（上游为只读显示，禁用须进详情窗口）。
   发布 8.0.6-fix.6。
+- 2026-12-23（上海时间）：工作流精简。build-windows-desktop.yml
+  去掉 push 触发与 AOT 构建/打包任务，只手动发版；build.yml 加
+  archs 参数（默认双架构），desktop 发版只传 x64；WPF 版
+  build-windows.yml 在仓库设置禁用。发版只出
+  v2rayN-windows-64-desktop.zip 一个包，推代码只跑 Code Test。
