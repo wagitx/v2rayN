@@ -338,7 +338,11 @@ public partial class CoreConfigV2rayService
                     tlsSettings.serverName = Utils.String2List(host)?.First();
                 }
                 var certs = CertPemManager.ParsePemChain(_node.Cert);
-                if (certs.Count > 0)
+                if (!_node.CertSha.IsNullOrEmpty())
+                {
+                    tlsSettings.pinnedPeerCertSha256 = _node.CertSha;
+                }
+                else if (certs.Count > 0)
                 {
                     var certsettings = new List<CertificateSettings4Ray>();
                     foreach (var cert in certs)
@@ -352,10 +356,6 @@ public partial class CoreConfigV2rayService
                     }
                     tlsSettings.certificates = certsettings;
                     tlsSettings.disableSystemRoot = true;
-                }
-                else if (!_node.CertSha.IsNullOrEmpty())
-                {
-                    tlsSettings.pinnedPeerCertSha256 = _node.CertSha;
                 }
                 streamSettings.tlsSettings = tlsSettings;
             }

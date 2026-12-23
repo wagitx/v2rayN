@@ -925,7 +925,7 @@ public class Utils
     /// <returns></returns>
     // Local patch: fork fix version shown in the window title. Bump on
     // every fix release (see LOCAL-PATCHES.md release checklist).
-    public const string LocalFixVersion = "fix.6";
+    public const string LocalFixVersion = "fix.7";
 
     public static string GetVersion(bool blFull = true)
     {

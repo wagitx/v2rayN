@@ -492,7 +492,9 @@ public partial class CoreConfigSingboxService
                     fingerprint = _node.Fingerprint.IsNullOrEmpty() ? _config.CoreBasicItem.DefFingerprint : _node.Fingerprint
                 };
             }
-            if (_node.StreamSecurity == Global.StreamSecurity)
+            if (_node.StreamSecurity == Global.StreamSecurity
+                && !_node.GetAllowInsecure()
+                && _node.CertSha.IsNullOrEmpty())
             {
                 var certs = CertPemManager.ParsePemChain(_node.Cert);
                 if (certs.Count > 0)
@@ -500,6 +502,12 @@ public partial class CoreConfigSingboxService
                     tls.certificate = certs;
                     tls.insecure = false;
                 }
+            }
+            else if (_node.StreamSecurity == Global.StreamSecurity
+                && !_node.CertSha.IsNullOrEmpty()
+                && _node.Cert.IsNotEmpty())
+            {
+                tls.insecure = true;
             }
             else if (_node.StreamSecurity == Global.StreamSecurityReality)
             {

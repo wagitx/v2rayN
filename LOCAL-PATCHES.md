@@ -175,6 +175,23 @@
   冲突）；同步上游时这几处界面文件按本文档清单核对。
   WPF（v2rayN.Windows）未加新窗口，desktop 版为准。
 
+### P11 TCP 自签节点不被自动抓的证书 PEM 顶掉 pcs/insecure
+
+- 状态：已改待实机验证
+- 文件：`V2rayOutboundService.cs`（Xray tlsSettings 生成）、
+  `SingboxOutboundService.cs` 的 `FillOutboundTls`
+- 现状：P4 自动抓证书对 TCP 节点能抓到 PEM，生成配置时 PEM 优先于
+  pcs（Xray 写 certificates+disableSystemRoot，sing-box 写
+  tls.certificate 并关 insecure）。agsbx 自签证书只有 CN、无 SAN，
+  完整验证主机名对不上，vless xhttp-tls（35184）与 anytls-tls
+  （35191）实测 -1；UDP 节点抓不到证书、保留 pcs/insecure 反而通。
+- 改法：Xray 侧节点带 pcs 时只写 pinnedPeerCertSha256，不写 PEM；
+  sing-box 侧节点带 insecure 或 pcs（且已抓到 PEM，抓取时已按 pcs
+  核对指纹）时保持 insecure=true，不写 tls.certificate。无 pcs、
+  无 insecure 的节点维持原 PEM 完整验证。
+- 原因：pcs/insecure 是订阅声明的验证方式，自动抓的 PEM 不应改变
+  验证语义；CN-only 自签证书过不了 SAN 主机名验证。
+
 ## 不改的
 
 - 不发明非标准扩展参数（如 SS plugin 私加 pcs）：换客户端用不了。
@@ -273,3 +290,8 @@ SNI 与地址不同）为样本：
   archs 参数（默认双架构），desktop 发版只传 x64；WPF 版
   build-windows.yml 在仓库设置禁用。发版只出
   v2rayN-windows-64-desktop.zip 一个包，推代码只跑 Code Test。
+- 2026-12-23（上海时间）：P11。用户实机测 agsbx 节点，esv/haxa 的
+  anytls-tls 35191 与 vless xhttp-tls 35184 为 -1，其余通；导入导出
+  参数无丢失，定位为 P4 抓到的 CN-only 自签证书 PEM 顶掉
+  pcs/insecure 后 SAN 主机名验证失败。按 P11 改双内核生成，
+  LocalFixVersion 递增 fix.7，发布 8.0.6-fix.7 待实机验收。
