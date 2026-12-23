@@ -923,12 +923,16 @@ public class Utils
     /// Get version
     /// </summary>
     /// <returns></returns>
+    // Local patch: fork fix version shown in the window title. Bump on
+    // every fix release (see LOCAL-PATCHES.md release checklist).
+    public const string LocalFixVersion = "fix.6";
+
     public static string GetVersion(bool blFull = true)
     {
         try
         {
             return blFull
-                ? $"{Global.AppName} - V{GetVersionInfo()} - {RuntimeInformation.ProcessArchitecture}"
+                ? $"{Global.AppName} - V{GetVersionInfo()}-{LocalFixVersion} - {RuntimeInformation.ProcessArchitecture}"
                 : $"{Global.AppName}/{GetVersionInfo()}";
         }
         catch (Exception ex)

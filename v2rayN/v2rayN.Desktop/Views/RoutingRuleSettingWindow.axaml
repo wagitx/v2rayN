@@ -233,8 +233,7 @@
                         <DataGridCheckBoxColumn
                             Width="60"
                             Binding="{Binding Enabled}"
-                            Header=""
-                            IsReadOnly="True" />
+                            Header="" />
                         <DataGridTextColumn
                             Width="150"
                             Binding="{Binding Remarks}"
