@@ -299,3 +299,9 @@ SNI 与地址不同）为样本：
   package-zip.yml 的 arch 矩阵（仍打包 arm64，但构建只产 x64，
   Restore build artifacts 失败）。补 archs 输入（默认双架构，
   desktop 发版只传 x64），与 build.yml 同写法后重新发版。
+- 2026-12-23（上海时间）：规则启用勾选框修正（fix.6 只去只读不够：
+  Avalonia DataGridCheckBoxColumn 要进编辑模式才切换，且列表是
+  RulesItemModel 副本、保存时从未把 Enabled 写回 _rules，勾了也
+  不落盘）。改模板列 CheckBox 单击直接切换（TwoWay 绑定），
+  SaveRoutingAsync 保存前按 Id 把 Enabled 同步回 _rules。
+  LocalFixVersion 递增 fix.8，发布 8.0.6-fix.8 待实机验收。

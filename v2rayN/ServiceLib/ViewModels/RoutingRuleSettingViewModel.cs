@@ -245,6 +245,14 @@ public partial class RoutingRuleSettingViewModel : MyReactiveObject, ICloseable
             NoticeManager.Instance.Enqueue(ResUI.PleaseFillRemarks);
             return;
         }
+        foreach (var model in RulesItems)
+        {
+            var rule = _rules.FirstOrDefault(it => it.Id == model.Id);
+            if (rule != null)
+            {
+                rule.Enabled = model.Enabled;
+            }
+        }
         NormalizeRules();
         var item = SelectedRouting;
         item.FinalOutboundTag = FinalOutboundTag.NullIfEmpty() ?? Global.ProxyTag;
