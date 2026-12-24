@@ -35,10 +35,10 @@ public partial class QuickEditViewModel : MyReactiveObject, ICloseable
         var modeName = mode == EQuickEditMode.Overwrite ? "覆盖" : "替换";
         Title = $"快捷编辑 · {targetName} · {modeName}（已选 {selectedCount} 个）";
         Hint = target == EQuickEditTarget.Global
-            ? "在备注、主机、SNI、Host、路径等字段中查找并替换，不修改 UUID、密码等凭据。新文本留空表示删除匹配到的内容。"
+            ? "在备注、主机、SNI、Host、路径等字段中替换，不涉及凭据。新文本留空则删除匹配内容。"
             : mode == EQuickEditMode.Overwrite
-                ? $"选中节点的{targetName}将全部改为填写的内容，不能为空。"
-                : $"只替换{targetName}中匹配到的内容，新文本留空表示删除匹配到的内容。";
+                ? $"选中节点的{targetName}将全部改为所填内容。"
+                : $"替换{targetName}中的匹配内容；新文本留空则删除。";
 
         ConfirmCmd = ReactiveCommand.Create(Confirm);
     }
