@@ -131,6 +131,19 @@
                             x:Name="menuEditServer"
                             Header="{x:Static resx:ResUI.menuEditServer}"
                             InputGesture="Ctrl+D" />
+                        <MenuItem Header="快捷编辑">
+                            <MenuItem Header="备注">
+                                <MenuItem x:Name="menuQuickEditRemarksOverwrite" Header="覆盖" />
+                                <MenuItem x:Name="menuQuickEditRemarksReplace" Header="替换" />
+                            </MenuItem>
+                            <MenuItem Header="主机">
+                                <MenuItem x:Name="menuQuickEditAddressOverwrite" Header="覆盖" />
+                                <MenuItem x:Name="menuQuickEditAddressReplace" Header="替换" />
+                            </MenuItem>
+                            <MenuItem Header="全局">
+                                <MenuItem x:Name="menuQuickEditGlobalReplace" Header="替换" />
+                            </MenuItem>
+                        </MenuItem>
                         <MenuItem x:Name="menuCopyServer" Header="{x:Static resx:ResUI.menuCopyServer}" />
                         <MenuItem
                             x:Name="menuRemoveServer"

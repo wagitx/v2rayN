@@ -48,6 +48,11 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     //servers delete
     public ReactiveCommand<RxVoid, RxVoid> EditServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> QuickEditRemarksOverwriteCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> QuickEditRemarksReplaceCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> QuickEditAddressOverwriteCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> QuickEditAddressReplaceCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> QuickEditGlobalReplaceCmd { get; }
 
     public ReactiveCommand<RxVoid, RxVoid> RemoveServerCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RemoveDuplicateServerCmd { get; }
@@ -123,6 +128,16 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             await RemoveServerAsync();
         }, canEditRemove);
+        QuickEditRemarksOverwriteCmd = ReactiveCommand.CreateFromTask(
+            async () => await QuickEditAsync(EQuickEditTarget.Remarks, EQuickEditMode.Overwrite), canEditRemove);
+        QuickEditRemarksReplaceCmd = ReactiveCommand.CreateFromTask(
+            async () => await QuickEditAsync(EQuickEditTarget.Remarks, EQuickEditMode.Replace), canEditRemove);
+        QuickEditAddressOverwriteCmd = ReactiveCommand.CreateFromTask(
+            async () => await QuickEditAsync(EQuickEditTarget.Address, EQuickEditMode.Overwrite), canEditRemove);
+        QuickEditAddressReplaceCmd = ReactiveCommand.CreateFromTask(
+            async () => await QuickEditAsync(EQuickEditTarget.Address, EQuickEditMode.Replace), canEditRemove);
+        QuickEditGlobalReplaceCmd = ReactiveCommand.CreateFromTask(
+            async () => await QuickEditAsync(EQuickEditTarget.Global, EQuickEditMode.Replace), canEditRemove);
         RemoveDuplicateServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
             await RemoveDuplicateServer();
@@ -500,6 +515,41 @@ public partial class ProfilesViewModel : MyReactiveObject
             {
                 Reload();
             }
+        }
+    }
+
+    // Local patch: quick edit (remarks/address overwrite or replace,
+    // global replace) for all selected profiles.
+    private async Task QuickEditAsync(EQuickEditTarget target, EQuickEditMode mode)
+    {
+        var lstSelected = await GetProfileItems(true);
+        if (lstSelected == null || lstSelected.Count == 0)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+
+        var quickEditViewModel = new QuickEditViewModel(target, mode, lstSelected.Count);
+        var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(quickEditViewModel);
+        if (ret != true)
+        {
+            return;
+        }
+
+        var changed = QuickEditHandler.Apply(
+            lstSelected, target, mode, quickEditViewModel.OldText, quickEditViewModel.NewText);
+        if (changed == 0)
+        {
+            NoticeManager.Instance.Enqueue("没有匹配到的内容，未做修改");
+            return;
+        }
+
+        await SQLiteHelper.Instance.UpdateAllAsync(lstSelected);
+        await RefreshServers();
+        NoticeManager.Instance.Enqueue($"已修改 {changed} 个节点");
+        if (lstSelected.Exists(t => t.IndexId == _config.IndexId))
+        {
+            Reload();
         }
     }
 

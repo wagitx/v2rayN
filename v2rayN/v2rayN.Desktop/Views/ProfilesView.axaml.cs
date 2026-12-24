@@ -42,6 +42,11 @@ public partial class ProfilesView : ReactiveUserControl<ProfilesViewModel>
             //servers delete
             this.BindCommand(ViewModel, vm => vm.EditServerCmd, v => v.menuEditServer).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.RemoveServerCmd, v => v.menuRemoveServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.QuickEditRemarksOverwriteCmd, v => v.menuQuickEditRemarksOverwrite).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.QuickEditRemarksReplaceCmd, v => v.menuQuickEditRemarksReplace).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.QuickEditAddressOverwriteCmd, v => v.menuQuickEditAddressOverwrite).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.QuickEditAddressReplaceCmd, v => v.menuQuickEditAddressReplace).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.QuickEditGlobalReplaceCmd, v => v.menuQuickEditGlobalReplace).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.RemoveDuplicateServerCmd, v => v.menuRemoveDuplicateServer).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.RemoveInsecureServerCmd, v => v.menuRemoveInsecureServer).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.CopyServerCmd, v => v.menuCopyServer).DisposeWith(disposables);

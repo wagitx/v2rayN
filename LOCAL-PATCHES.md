@@ -192,6 +192,23 @@
 - 原因：pcs/insecure 是订阅声明的验证方式，自动抓的 PEM 不应改变
   验证语义；CN-only 自签证书过不了 SAN 主机名验证。
 
+### P12 节点右键「快捷编辑」批量改备注/主机/全局替换
+
+- 状态：已改待实机验证
+- 文件：`Handler/QuickEditHandler.cs`（核心逻辑）、
+  `ViewModels/QuickEditViewModel.cs` + Desktop `QuickEditWindow`
+  （弹窗，覆盖一个文本框、替换上下两个）、`ProfilesViewModel.cs`
+  （五条命令）、Desktop `ProfilesView.axaml(.cs)`（右键菜单
+  「编辑」下加「快捷编辑」三级子菜单）、`SimpleViewLocator.cs`
+- 规则：作用于全部选中节点。备注、主机各有覆盖/替换；全局只有
+  替换（无全局覆盖），在备注、主机、SNI、证书验证名、传输
+  Host/Path、gRPC Authority/ServiceName 中查找替换，典型场景是
+  源域名换 CF Worker 域名一处填、处处换。UUID、密码、用户名、
+  公钥、ShortId、证书、ECH 等凭据密钥字段永不触碰。覆盖内容
+  不能为空；替换原文本不能为空、新文本可为空（删除匹配部分）。
+  纯文本匹配、区分大小写、全部出现处都换。改完落库、刷新
+  列表，含当前活动节点时重载配置。
+
 ## 不改的
 
 - 不发明非标准扩展参数（如 SS plugin 私加 pcs）：换客户端用不了。
@@ -305,3 +322,7 @@ SNI 与地址不同）为样本：
   不落盘）。改模板列 CheckBox 单击直接切换（TwoWay 绑定），
   SaveRoutingAsync 保存前按 Id 把 Enabled 同步回 _rules。
   LocalFixVersion 递增 fix.8，发布 8.0.6-fix.8 待实机验收。
+- 2026-12-24（上海时间）：新增 P12 快捷编辑（备注/主机覆盖与
+  替换、全局仅替换且不碰凭据，空值规则见 P12）。新增单元测试
+  7 个全过，Desktop 编译通过。LocalFixVersion 递增 fix.9，
+  发布 8.0.6-fix.9 待实机验收。

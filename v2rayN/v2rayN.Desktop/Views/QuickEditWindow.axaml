@@ -1,0 +1,46 @@
+<Window
+    x:Class="v2rayN.Desktop.Views.QuickEditWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:resx="clr-namespace:ServiceLib.Resx;assembly=ServiceLib"
+    xmlns:vms="clr-namespace:ServiceLib.ViewModels;assembly=ServiceLib"
+    Title="{Binding Title}"
+    Width="460"
+    x:DataType="vms:QuickEditViewModel"
+    CanResize="False"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    WindowStartupLocation="CenterScreen">
+
+    <DockPanel Margin="{StaticResource Margin8}">
+        <StackPanel
+            Margin="{StaticResource Margin4}"
+            HorizontalAlignment="Center"
+            DockPanel.Dock="Bottom"
+            Orientation="Horizontal">
+            <Button
+                x:Name="btnConfirm"
+                MinWidth="100"
+                Content="{x:Static resx:ResUI.TbConfirm}"
+                IsDefault="True" />
+            <Button
+                x:Name="btnCancel"
+                MinWidth="100"
+                Margin="{StaticResource MarginLr8}"
+                Content="{x:Static resx:ResUI.TbCancel}"
+                IsCancel="True" />
+        </StackPanel>
+
+        <StackPanel Margin="{StaticResource Margin4}" Spacing="8">
+            <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="lblOldText"
+                Text="原文本" />
+            <TextBox x:Name="txtOldText" />
+            <TextBlock
+                x:Name="lblNewText"
+                Text="新文本" />
+            <TextBox x:Name="txtNewText" />
+        </StackPanel>
+    </DockPanel>
+</Window>
