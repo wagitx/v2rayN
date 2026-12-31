@@ -2266,6 +2266,15 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
+        ///   查找类似 Search 的本地化字符串。
+        /// </summary>
+        public static string MsgFilterSearch {
+            get {
+                return ResourceManager.GetString("MsgFilterSearch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Filter, supports regular expressions 的本地化字符串。
         /// </summary>
         public static string MsgFilterTitle {
@@ -2307,6 +2316,15 @@ namespace ServiceLib.Resx {
         public static string MsgGetSubscriptionSuccessfully {
             get {
                 return ResourceManager.GetString("MsgGetSubscriptionSuccessfully", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Proxy Chain {0} contains a repeated non-adjacent node {1}. Consider reviewing the configuration. 的本地化字符串。
+        /// </summary>
+        public static string MsgGroupChainDuplicateNodeWarning {
+            get {
+                return ResourceManager.GetString("MsgGroupChainDuplicateNodeWarning", resourceCulture);
             }
         }
         
@@ -2397,6 +2415,51 @@ namespace ServiceLib.Resx {
         public static string MsgInvalidProperty {
             get {
                 return ResourceManager.GetString("MsgInvalidProperty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 MUX uses max_connections mode, max_streams ({0}) will be ignored 的本地化字符串。
+        /// </summary>
+        public static string MsgMuxMaxStreamsIgnored {
+            get {
+                return ResourceManager.GetString("MsgMuxMaxStreamsIgnored", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 MUX uses max_streams mode, min_streams ({0}) will be ignored 的本地化字符串。
+        /// </summary>
+        public static string MsgMuxMinStreamsIgnored {
+            get {
+                return ResourceManager.GetString("MsgMuxMinStreamsIgnored", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 MUX min_streams ({0}) requires max_connections &gt; 0, it will be ignored 的本地化字符串。
+        /// </summary>
+        public static string MsgMuxMinStreamsRequiresMaxConnections {
+            get {
+                return ResourceManager.GetString("MsgMuxMinStreamsRequiresMaxConnections", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 {0} does not support MUX in Xray, fallback to using ordinary connections 的本地化字符串。
+        /// </summary>
+        public static string MsgMuxNotSupport4Ray {
+            get {
+                return ResourceManager.GetString("MsgMuxNotSupport4Ray", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 {0} does not support MUX in sing-box, fallback to using ordinary connections 的本地化字符串。
+        /// </summary>
+        public static string MsgMuxNotSupport4Sbox {
+            get {
+                return ResourceManager.GetString("MsgMuxNotSupport4Sbox", resourceCulture);
             }
         }
         
@@ -3139,6 +3202,15 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
+        ///   查找类似 Bridge 的本地化字符串。
+        /// </summary>
+        public static string TbBridge {
+            get {
+                return ResourceManager.GetString("TbBridge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   查找类似 Browse 的本地化字符串。
         /// </summary>
         public static string TbBrowse {
@@ -3201,6 +3273,15 @@ namespace ServiceLib.Resx {
         public static string TbClearSystemProxy {
             get {
                 return ResourceManager.GetString("TbClearSystemProxy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Closed 的本地化字符串。
+        /// </summary>
+        public static string TbClosed {
+            get {
+                return ResourceManager.GetString("TbClosed", resourceCulture);
             }
         }
         
@@ -4987,7 +5068,7 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Xray Mux concurrency 的本地化字符串。
+        ///   查找类似 Xray Mux maxInnerConns 的本地化字符串。
         /// </summary>
         public static string TbSettingsMux4RayConcurrency {
             get {
@@ -4996,11 +5077,29 @@ namespace ServiceLib.Resx {
         }
         
         /// <summary>
-        ///   查找类似 Xray Mux XUDP concurrency 的本地化字符串。
+        ///   查找类似 Xray Mux maxReuseTimes 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4RayMaxReuseTimes {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4RayMaxReuseTimes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Xray Mux XUDP maxInnerConns 的本地化字符串。
         /// </summary>
         public static string TbSettingsMux4RayXudpConcurrency {
             get {
                 return ResourceManager.GetString("TbSettingsMux4RayXudpConcurrency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Xray Mux XUDP maxReuseTimes 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4RayXudpMaxReuseTimes {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4RayXudpMaxReuseTimes", resourceCulture);
             }
         }
         
@@ -5010,6 +5109,51 @@ namespace ServiceLib.Resx {
         public static string TbSettingsMux4RayXudpProxyUDP443 {
             get {
                 return ResourceManager.GetString("TbSettingsMux4RayXudpProxyUDP443", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 sing-box Mux setting 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4Sbox {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4Sbox", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Max connections 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4SboxMaxConnections {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4SboxMaxConnections", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Max streams 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4SboxMaxStreams {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4SboxMaxStreams", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Min streams 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4SboxMinStreams {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4SboxMinStreams", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Padding 的本地化字符串。
+        /// </summary>
+        public static string TbSettingsMux4SboxPadding {
+            get {
+                return ResourceManager.GetString("TbSettingsMux4SboxPadding", resourceCulture);
             }
         }
         
@@ -5262,15 +5406,6 @@ namespace ServiceLib.Resx {
         public static string TbSettingsTunMode {
             get {
                 return ResourceManager.GetString("TbSettingsTunMode", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   查找类似 Stack 的本地化字符串。
-        /// </summary>
-        public static string TbSettingsTunStack {
-            get {
-                return ResourceManager.GetString("TbSettingsTunStack", resourceCulture);
             }
         }
         

@@ -142,7 +142,7 @@ public static class CoreConfigHandler
         var result = new RetResult();
         // Local patch P4: auto-fetch the full certificate for self-signed TLS nodes.
         await CertPemManager.Instance.EnsureNodeCertAsync(context.Node);
-        var initPort = AppManager.Instance.GetLocalPort(EInboundProtocol.speedtest);
+        var initPort = ConfigTextHandler.GetLocalPort(EInboundProtocol.speedtest);
         var port = Utils.GetFreePort(initPort + testItem.QueueNum);
         testItem.Port = port;
 

@@ -81,9 +81,52 @@ public class NodeValidator
                 v.Error(ResUI.MsgInsecureXrayNode);
             }
         }
+        var muxExtra = item.GetMuxExtra();
+        var protocolExtra = item.GetProtocolExtra();
+
+        // MUX Specifics
+        if (coreType == ECoreType.Xray && muxExtra.Xray?.Enabled == true)
+        {
+            if (!Global.XrayMuxSupportConfigType.Contains(item.ConfigType))
+            {
+                v.Warning(string.Format(ResUI.MsgMuxNotSupport4Ray, item.ConfigType));
+            }
+            if ((protocolExtra.Flow ?? string.Empty).StartsWith("xtls", StringComparison.OrdinalIgnoreCase))
+            {
+                v.Warning(string.Format(ResUI.MsgOptionsConflict, "XTLS", "MUX"));
+            }
+        }
+        if (coreType == ECoreType.sing_box && muxExtra.SingBox?.Enabled == true)
+        {
+            if (!Global.SingboxMuxSupportConfigType.Contains(item.ConfigType))
+            {
+                v.Warning(string.Format(ResUI.MsgMuxNotSupport4Sbox, item.ConfigType));
+            }
+            var profileMux = muxExtra.SingBox;
+            var connectionsMode = profileMux?.MaxConnections is > 0 || profileMux?.MaxStreams is not > 0;
+            if (connectionsMode)
+            {
+                if (profileMux?.MaxStreams is > 0)
+                {
+                    v.Warning(string.Format(ResUI.MsgMuxMaxStreamsIgnored, profileMux.MaxStreams));
+                }
+
+                var maxConnections = profileMux?.MaxConnections;
+                if (profileMux?.MinStreams is > 0 && maxConnections is not > 0)
+                {
+                    v.Warning(string.Format(ResUI.MsgMuxMinStreamsRequiresMaxConnections, profileMux.MinStreams));
+                }
+            }
+            else
+            {
+                if (profileMux?.MinStreams is > 0)
+                {
+                    v.Warning(string.Format(ResUI.MsgMuxMinStreamsIgnored, profileMux.MinStreams));
+                }
+            }
+        }
 
         // Protocol Specifics
-        var protocolExtra = item.GetProtocolExtra();
         switch (item.ConfigType)
         {
             case EConfigType.VMess:
@@ -110,13 +153,6 @@ public class NodeValidator
                 break;
         }
 
-        if (coreType is ECoreType.Xray
-            && (protocolExtra.Flow ?? string.Empty).StartsWith("xtls", StringComparison.OrdinalIgnoreCase)
-            && item.MuxEnabled == true)
-        {
-            v.Warning(string.Format(ResUI.MsgOptionsConflict, "XTLS", "Mux.Cool"));
-        }
-
         if (item.GetNetwork() is nameof(ETransport.ws)
             && item.EchConfigList.IsNullOrEmpty()
             && item.GetAlpn()?.FirstOrDefault() is "h3" or "h2")
@@ -128,20 +164,15 @@ public class NodeValidator
         // TLS & Security
         if (item.StreamSecurity == Global.StreamSecurity)
         {
-            var isCertProvided = !item.Cert.IsNullOrEmpty();
+            var isCertProvided = !item.Cert.IsNullOrEmpty() || !item.CertSha.IsNullOrEmpty();
             if (!item.Cert.IsNullOrEmpty() && CertPemManager.ParsePemChain(item.Cert).Count == 0)
             {
                 v.Error(string.Format(ResUI.MsgInvalidProperty, ResUI.TbFullCertTips));
                 isCertProvided = false;
             }
 
-            if ((coreType == ECoreType.Xray
-                && item.GetAllowInsecure()
-                && !isCertProvided
-                && item.CertSha.IsNullOrEmpty())
-                || (coreType == ECoreType.sing_box
-                    && item.GetAllowInsecure()
-                    && !isCertProvided))
+            if (item.GetAllowInsecure()
+                && !isCertProvided)
             {
                 if (coreType == ECoreType.Xray)
                 {

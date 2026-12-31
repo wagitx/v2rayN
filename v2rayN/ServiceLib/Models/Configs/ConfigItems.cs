@@ -138,7 +138,6 @@ public class TunModeItem
     public bool AutoRoute { get; set; } = true;
     public bool StrictRoute { get; set; } = true;
     public bool XrayRouteOnly { get; set; } = true;
-    public string Stack { get; set; }
     public int Mtu { get; set; }
     public bool EnableIPv6Address { get; set; }
     public string IcmpRouting { get; set; }
@@ -148,6 +147,7 @@ public class TunModeItem
     public List<string>? RouteExcludeAddress { get; set; }
     public string IPv4Address { get; set; }
     public string IPv6Address { get; set; }
+    public bool EnableBridge { get; set; }
 }
 
 public class SpeedTestItem
@@ -188,17 +188,21 @@ public class ColumnItem
     public int Index { get; set; }
 }
 
-public class Mux4RayItem
+public class Mux4RayUIItem
 {
-    public int? Concurrency { get; set; }
-    public int? XudpConcurrency { get; set; }
+    public int? MaxInnerConns { get; set; }
+    public int? XudpMaxInnerConns { get; set; }
     public string? XudpProxyUDP443 { get; set; }
+    public int? MaxReuseTimes { get; set; }
+    public int? XudpMaxReuseTimes { get; set; }
 }
 
-public class Mux4SboxItem
+public class Mux4SboxUIItem
 {
-    public string Protocol { get; set; }
-    public int MaxConnections { get; set; }
+    public string? Protocol { get; set; }
+    public int? MaxConnections { get; set; }
+    public int? MinStreams { get; set; }
+    public int? MaxStreams { get; set; }
     public bool? Padding { get; set; }
 }
 

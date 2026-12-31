@@ -174,18 +174,15 @@ public static class ConfigTextHandler
             config.SpeedTestItem.UdpTestTarget = Global.UdpTestTargets.First();
         }
 
-        config.Mux4RayItem ??= new()
-        {
-            Concurrency = 8,
-            XudpConcurrency = 16,
-            XudpProxyUDP443 = "reject"
-        };
+        config.Mux4RayUIItem ??= new();
+        config.Mux4RayUIItem.MaxInnerConns ??= 8;
+        config.Mux4RayUIItem.XudpMaxInnerConns ??= 8;
 
-        config.Mux4SboxItem ??= new()
+        config.Mux4SboxUIItem ??= new();
+        if (config.Mux4SboxUIItem.MaxConnections is not > 0)
         {
-            Protocol = Global.SingboxMuxs.First(),
-            MaxConnections = 8
-        };
+            config.Mux4SboxUIItem.MaxStreams ??= 8;
+        }
 
         config.HysteriaItem ??= new()
         {
@@ -376,6 +373,21 @@ public static class ConfigTextHandler
     }
 
     #endregion DefaultServer
+
+    #region Port
+
+    public static int GetLocalPort()
+    {
+        return GetLocalPort(EInboundProtocol.socks);
+    }
+
+    public static int GetLocalPort(EInboundProtocol protocol)
+    {
+        var localPort = Config.Inbound.FirstOrDefault(t => t.Protocol == nameof(EInboundProtocol.socks))?.LocalPort ?? 10808;
+        return localPort + (int)protocol;
+    }
+
+    #endregion Port
 
     #region Migrate
 

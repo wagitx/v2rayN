@@ -52,6 +52,18 @@ The API option endpoints (including `/api/editor-options` and DNS editor options
 for values derived from ServiceLib; clients should consume these instead of copying enums or
 option lists.
 
+### Core startup on slow devices
+
+`V2RAYN_WEB_CORE_START_TIMEOUT_SECONDS` controls how many seconds the API waits for the Core
+proxy listener on automatic and manual starts. Unset or blank values use 3 seconds.
+Signed 32-bit integers are clamped to 1–300. Other values fail startup.
+
+For example, set `V2RAYN_WEB_CORE_START_TIMEOUT_SECONDS=15` on an ARM device that takes
+several seconds to load GeoData. Use the shell environment, the native executable's
+`.env`, the Compose `.env`, or `/etc/v2rayn-web.env` for systemd. Restart the service
+(or recreate the container) to apply changes. Longer waits also extend background
+startup, native restore and update health checks.
+
 ## Authentication
 
 - `V2RAYN_WEB_API_KEY` is the Management Key. Exchange it only at `POST /api/auth/login`.
@@ -139,9 +151,11 @@ rollback and invalid-executable rejection. Integration tests live under `Tests/I
 the Windows smoke: `Test-Windows.ps1 -Mode startup|update`). The independent `build-WebAPI.yml`
 workflow runs these checks, Windows x64/ARM64 build/startup smoke (the self-update
 replacement/rollback smoke stays on win-x64), native Linux builds, and Linux container builds on
-relevant PRs and pushes to `master`; it can also be dispatched manually or called by a release
-workflow. The standard WebAPI release packages cover Linux x64/ARM64 and Windows x64/ARM64.
-Linux containers are built for amd64 and arm64.
+pushes to `master`; it can also be dispatched manually or called by a release workflow. PR
+feedback runs without the full build matrix: `test.yml` builds ServiceLib projects and runs
+ServiceLib tests, and `test-WebAPI.yml` runs WebAPI tests when `v2rayN/v2rayN.WebAPI/**` changes.
+The standard WebAPI release packages cover Linux x64/ARM64 and Windows x64/ARM64. Linux
+containers are built for amd64 and arm64.
 
 `Tests/Integration/test-native-update-identity.py <previous-publish-dir> <candidate-publish-dir>`
 additionally exercises real native helper replacement and health-mismatch rollback with two

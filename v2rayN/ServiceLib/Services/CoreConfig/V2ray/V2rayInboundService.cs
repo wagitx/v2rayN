@@ -7,7 +7,7 @@ public partial class CoreConfigV2rayService
         try
         {
             var listen = "0.0.0.0";
-            var listenPort = AppManager.Instance.GetLocalPort(EInboundProtocol.socks);
+            var listenPort = ConfigTextHandler.GetLocalPort();
             _coreConfig.inbounds = [];
             var inboundConf = _config.Inbound.First();
             var inbound = BuildInbound(inboundConf, EInboundProtocol.socks, true);
@@ -101,10 +101,18 @@ public partial class CoreConfigV2rayService
                     var wholeInternet = IPNetwork2.Parse("0.0.0.0/0");
                     var wholeInternetV6 = IPNetwork2.Parse("::/0");
 
-                    var excludeList = _config.TunModeItem.RouteExcludeAddress.Select(IPNetwork2.Parse)
-                        .Where(x => x != null).ToList();
+                    var excludeList = _config.TunModeItem.RouteExcludeAddress
+                        .Select(x => IPNetwork2.TryParse(x?.Trim(), out var net) ? net : null)
+                        .Where(x => x != null)
+                        .ToList();
 
                     var includeList = new List<IPNetwork2> { wholeInternet };
+                    // Xray protects Darwin's default route only for /0. Keep 0/8 out of split IPv4 routes too.
+                    if (context.IsMacOS && excludeList.Any(x => x.AddressFamily == AddressFamily.InterNetwork))
+                    {
+                        excludeList.Add(IPNetwork2.Parse("0.0.0.0/8"));
+                    }
+
                     var includeListV6 = routeIPv6
                         ? new List<IPNetwork2> { wholeInternetV6 }
                         : new List<IPNetwork2>();

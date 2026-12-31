@@ -23,7 +23,7 @@ public class CoreConfigSingboxTunTests : CoreConfigSingboxServiceTestsBase
         await cfg.inbounds.Should().Contain(i =>
             i.type == nameof(EInboundProtocol.mixed)
             && i.listen == Global.Loopback
-            && i.listen_port == AppManager.Instance.GetLocalPort(EInboundProtocol.socks));
+            && i.listen_port == ConfigTextHandler.GetLocalPort());
         await cfg.inbounds.Should().Contain(i => i.type == "tun");
     }
 
@@ -182,7 +182,7 @@ public class CoreConfigSingboxTunTests : CoreConfigSingboxServiceTestsBase
         // first prefix for system stack" when the TUN inbound uses a /128 IPv6 prefix.
         var config = CoreConfigTestFactory.CreateConfig(ECoreType.sing_box);
         config.TunModeItem.EnableTun = true;
-        config.TunModeItem.Stack = "system";
+        // config.TunModeItem.Stack = "system";
         config.TunModeItem.EnableIPv6Address = true;
         CoreConfigTestFactory.BindAppManagerConfig(config);
 

@@ -2,25 +2,9 @@ namespace ServiceLib.Services.CoreConfig;
 
 public partial class CoreConfigV2rayService
 {
-    private string ApplyFinalConfigModifiers()
+    private JsonObject ApplyCustomOutboundReplace(JsonObject coreConfigObject)
     {
-        ApplyOutboundBindInterface();
-        ApplyOutboundSendThrough();
-
-        var coreConfigContent = ApplyCustomOutboundReplace();
-
-        return ApplyFullConfigTemplate(coreConfigContent);
-    }
-
-    private string ApplyCustomOutboundReplace()
-    {
-        var coreConfigContent = JsonUtils.Serialize(_coreConfig);
-        if (context.CustomOutboundMap.Count == 0)
-        {
-            return coreConfigContent;
-        }
-        var coreConfigNode = JsonNode.Parse(coreConfigContent) as JsonObject;
-        var coreConfigOutboundsNode = coreConfigNode?["outbounds"] as JsonArray ?? [];
+        var coreConfigOutboundsNode = coreConfigObject["outbounds"] as JsonArray ?? [];
 
         foreach (var outbound in _coreConfig.outbounds ?? [])
         {
@@ -79,25 +63,17 @@ public partial class CoreConfigV2rayService
             }
             if (!containDetourPlaceholder && !outboundDetour.IsNullOrEmpty())
             {
-                customOutboundDialingObj["streamSettings"] ??= new JsonObject();
-                customOutboundDialingObj["streamSettings"]["sockopt"] ??= new JsonObject();
-                customOutboundDialingObj["streamSettings"]["sockopt"]["dialerProxy"] = outboundDetour;
-                if (customOutboundDialingObj["streamSettings"]?["xhttpSettings"]?["extra"]?["downloadSettings"] is JsonObject downloadSettings)
-                {
-                    downloadSettings["sockopt"] ??= new JsonObject();
-                    downloadSettings["sockopt"]["dialerProxy"] = outboundDetour;
-                }
+                customOutboundDialingObj.SetPath(outboundDetour, "streamSettings.sockopt.dialerProxy");
+                customOutboundDialingObj
+                    .GetPath("streamSettings.xhttpSettings.extra.downloadSettings")
+                    .SetPath(outboundDetour, "sockopt.dialerProxy");
             }
             if (!containBindInterfacePlaceholder && !outboundBindInterface.IsNullOrEmpty())
             {
-                customOutboundDialingObj["streamSettings"] ??= new JsonObject();
-                customOutboundDialingObj["streamSettings"]["sockopt"] ??= new JsonObject();
-                customOutboundDialingObj["streamSettings"]["sockopt"]["interface"] = outboundBindInterface;
-                if (customOutboundDialingObj["streamSettings"]?["xhttpSettings"]?["extra"]?["downloadSettings"] is JsonObject downloadSettings)
-                {
-                    downloadSettings["sockopt"] ??= new JsonObject();
-                    downloadSettings["sockopt"]["interface"] = outboundBindInterface;
-                }
+                customOutboundDialingObj.SetPath(outboundBindInterface, "streamSettings.sockopt.interface");
+                customOutboundDialingObj
+                    .GetPath("streamSettings.xhttpSettings.extra.downloadSettings")
+                    .SetPath(outboundBindInterface, "sockopt.interface");
             }
 
             var index = coreConfigOutboundsNode
@@ -121,27 +97,26 @@ public partial class CoreConfigV2rayService
             }
         }
 
-        return JsonUtils.Serialize(coreConfigNode);
+        return coreConfigObject;
     }
 
-    private string ApplyFullConfigTemplate(string coreConfigContent)
+    private JsonObject ApplyFullConfigTemplate(JsonObject coreConfigObject)
     {
         var fullConfigTemplate = context.FullConfigTemplate;
         if (fullConfigTemplate is not { Enabled: true })
         {
-            return coreConfigContent;
+            return coreConfigObject;
         }
 
         var fullConfigTemplateItem = context.IsTunEnabled ? fullConfigTemplate.TunConfig : fullConfigTemplate.Config;
         if (fullConfigTemplateItem.IsNullOrEmpty())
         {
-            return coreConfigContent;
+            return coreConfigObject;
         }
 
-        var fullConfigTemplateNode = JsonNode.Parse(fullConfigTemplateItem);
-        if (fullConfigTemplateNode == null)
+        if (JsonNode.Parse(fullConfigTemplateItem) is not JsonObject fullConfigTemplateObject)
         {
-            return coreConfigContent;
+            return coreConfigObject;
         }
 
         // Handle balancer and rules modifications (for multiple load scenarios)
@@ -153,7 +128,7 @@ public partial class CoreConfigV2rayService
             // Modify existing rules in custom config
             if (balancer != null)
             {
-                var rulesNode = fullConfigTemplateNode["routing"]?["rules"];
+                var rulesNode = fullConfigTemplateObject["routing"]?["rules"];
                 if (rulesNode != null)
                 {
                     foreach (var rule in rulesNode.AsArray())
@@ -168,10 +143,10 @@ public partial class CoreConfigV2rayService
             }
 
             // Ensure routing node exists
-            fullConfigTemplateNode["routing"] ??= new JsonObject();
+            fullConfigTemplateObject["routing"] ??= new JsonObject();
 
             // Handle balancers - append instead of override
-            if (fullConfigTemplateNode["routing"]["balancers"] is JsonArray customBalancersNode)
+            if (fullConfigTemplateObject["routing"]["balancers"] is JsonArray customBalancersNode)
             {
                 if (JsonNode.Parse(JsonUtils.Serialize(_coreConfig.routing.balancers)) is JsonArray newBalancers)
                 {
@@ -183,42 +158,41 @@ public partial class CoreConfigV2rayService
             }
             else
             {
-                fullConfigTemplateNode["routing"]["balancers"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.routing.balancers));
+                fullConfigTemplateObject["routing"]["balancers"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.routing.balancers));
             }
         }
 
         if (_coreConfig.observatory != null)
         {
-            if (fullConfigTemplateNode["observatory"] == null)
+            if (fullConfigTemplateObject["observatory"] == null)
             {
-                fullConfigTemplateNode["observatory"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.observatory));
+                fullConfigTemplateObject["observatory"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.observatory));
             }
             else
             {
                 var subjectSelector = _coreConfig.observatory.subjectSelector;
-                subjectSelector?.AddRange(fullConfigTemplateNode["observatory"]?["subjectSelector"]?.AsArray()?.Select(x => x?.GetValue<string>()) ?? []);
-                fullConfigTemplateNode["observatory"]?["subjectSelector"] = JsonNode.Parse(JsonUtils.Serialize(subjectSelector?.Distinct().ToList()));
+                subjectSelector?.AddRange(fullConfigTemplateObject["observatory"]?["subjectSelector"]?.AsArray()?.Select(x => x?.GetValue<string>()) ?? []);
+                fullConfigTemplateObject["observatory"]?["subjectSelector"] = JsonNode.Parse(JsonUtils.Serialize(subjectSelector?.Distinct().ToList()));
             }
         }
 
         if (_coreConfig.burstObservatory != null)
         {
-            if (fullConfigTemplateNode["burstObservatory"] == null)
+            if (fullConfigTemplateObject["burstObservatory"] == null)
             {
-                fullConfigTemplateNode["burstObservatory"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.burstObservatory));
+                fullConfigTemplateObject["burstObservatory"] = JsonNode.Parse(JsonUtils.Serialize(_coreConfig.burstObservatory));
             }
             else
             {
                 var subjectSelector = _coreConfig.burstObservatory.subjectSelector;
-                subjectSelector?.AddRange(fullConfigTemplateNode["burstObservatory"]?["subjectSelector"]?.AsArray()?.Select(x => x?.GetValue<string>()) ?? []);
-                fullConfigTemplateNode["burstObservatory"]?["subjectSelector"] = JsonNode.Parse(JsonUtils.Serialize(subjectSelector?.Distinct().ToList()));
+                subjectSelector?.AddRange(fullConfigTemplateObject["burstObservatory"]?["subjectSelector"]?.AsArray()?.Select(x => x?.GetValue<string>()) ?? []);
+                fullConfigTemplateObject["burstObservatory"]?["subjectSelector"] = JsonNode.Parse(JsonUtils.Serialize(subjectSelector?.Distinct().ToList()));
             }
         }
 
         var customOutboundsNode = new JsonArray();
 
-        var coreConfigNode = JsonNode.Parse(coreConfigContent);
-        var coreConfigOutboundsNode = coreConfigNode?["outbounds"] as JsonArray ?? [];
+        var coreConfigOutboundsNode = coreConfigObject["outbounds"] as JsonArray ?? [];
         foreach (var outbound in coreConfigOutboundsNode)
         {
             if (outbound?["protocol"]?.ToString()?.ToLower() is "blackhole" or "dns" or "freedom")
@@ -229,7 +203,7 @@ public partial class CoreConfigV2rayService
                 }
             }
             else if (!fullConfigTemplate.ProxyDetour.IsNullOrEmpty()
-                && (outbound["streamSettings"]?["sockopt"]?["dialerProxy"].ToString().IsNullOrEmpty() ?? true))
+                && (outbound.GetPath("streamSettings.sockopt.dialerProxy")?.ToString().IsNullOrEmpty() ?? true))
             {
                 var outboundAddress = outbound["settings"]?["servers"]?.AsArray()?.FirstOrDefault()?["address"]?.ToString()
                     ?? outbound["settings"]?["vnext"]?.AsArray()?.FirstOrDefault()?["address"]?.ToString()
@@ -237,20 +211,16 @@ public partial class CoreConfigV2rayService
                 if (!Utils.IsPrivateNetwork(outboundAddress))
                 {
                     //FillDialerProxy(outbound, fullConfigTemplate.ProxyDetour);
-                    outbound["streamSettings"] ??= new JsonObject();
-                    outbound["streamSettings"]["sockopt"] ??= new JsonObject();
-                    outbound["streamSettings"]["sockopt"]["dialerProxy"] = fullConfigTemplate.ProxyDetour;
-                    if (outbound["streamSettings"]?["xhttpSettings"]?["extra"]?["downloadSettings"] is JsonObject downloadSettings)
-                    {
-                        downloadSettings["sockopt"] ??= new JsonObject();
-                        downloadSettings["sockopt"]["dialerProxy"] = fullConfigTemplate.ProxyDetour;
-                    }
+                    outbound.SetPath(fullConfigTemplate.ProxyDetour, "streamSettings.sockopt.dialerProxy");
+                    outbound
+                        .GetPath("streamSettings.xhttpSettings.extra.downloadSettings")
+                        .SetPath(fullConfigTemplate.ProxyDetour, "sockopt.dialerProxy");
                 }
             }
             customOutboundsNode.Add(JsonUtils.DeepCopy(outbound));
         }
 
-        if (fullConfigTemplateNode["outbounds"] is JsonArray templateOutbounds)
+        if (fullConfigTemplateObject["outbounds"] is JsonArray templateOutbounds)
         {
             foreach (var outbound in templateOutbounds)
             {
@@ -258,9 +228,9 @@ public partial class CoreConfigV2rayService
             }
         }
 
-        fullConfigTemplateNode["outbounds"] = customOutboundsNode;
+        fullConfigTemplateObject["outbounds"] = customOutboundsNode;
 
-        return JsonUtils.Serialize(fullConfigTemplateNode);
+        return fullConfigTemplateObject;
     }
 
     private void ApplyOutboundBindInterface()
@@ -286,13 +256,10 @@ public partial class CoreConfigV2rayService
             }
             var xhttpExtra = JsonUtils.ParseJson(JsonUtils.Serialize(outbound.streamSettings.xhttpSettings!.extra));
             if (xhttpExtra is not JsonObject xhttpExtraObject
-                || xhttpExtraObject["downloadSettings"] is not JsonObject downloadSettings)
+                || !xhttpExtraObject.GetPath("downloadSettings").SetPath(bindInterface, "sockopt.interface"))
             {
                 continue;
             }
-            var sockopt = downloadSettings["sockopt"] as JsonObject ?? new JsonObject();
-            sockopt["interface"] = bindInterface;
-            downloadSettings["sockopt"] = sockopt;
             outbound.streamSettings.xhttpSettings.extra = xhttpExtraObject;
         }
     }

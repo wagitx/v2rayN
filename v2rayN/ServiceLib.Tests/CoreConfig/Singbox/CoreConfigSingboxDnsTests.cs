@@ -274,6 +274,74 @@ public class CoreConfigSingboxDnsTests : CoreConfigSingboxServiceTestsBase
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task GenerateClientConfigContent_ClashMode_MultipleServers_ShouldUseAllMatchingServers(bool parallelQuery)
+    {
+        var config = CoreConfigTestFactory.CreateConfig(ECoreType.sing_box);
+        config.SimpleDNSItem.ParallelQuery = parallelQuery;
+        config.SimpleDNSItem.DirectDNS = "1.1.1.1,2.2.2.2";
+        config.SimpleDNSItem.RemoteDNS = "3.3.3.3,4.4.4.4";
+        CoreConfigTestFactory.BindAppManagerConfig(config);
+
+        var node = CoreConfigTestFactory.CreateSocksNode(ECoreType.sing_box, "n-main", "main");
+        var context = CoreConfigTestFactory.CreateContext(config, node, ECoreType.sing_box);
+
+        var cfg = GenerateConfig(context);
+
+        foreach (var (clashMode, serverPrefix) in new[]
+                 {
+                     (nameof(ERuleMode.Global), Global.SingboxRemoteDNSTagPrefix),
+                     (nameof(ERuleMode.Direct), Global.SingboxDirectDNSTagPrefix),
+                 })
+        {
+            var evaluateRules = cfg.dns.rules
+                .Where(r => r.clash_mode == clashMode && r.action == "evaluate")
+                .ToList();
+            var servers = evaluateRules.Select(r => r.server).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            await servers.SequenceEqual([$"{serverPrefix}1", $"{serverPrefix}2"]).Should().BeTrue();
+
+            var respondRules = cfg.dns.rules
+                .Where(r => r.action == "respond" && evaluateRules.Any(e => e.tag == r.match_response))
+                .ToList();
+            await respondRules.Should().HaveCount(2);
+            await respondRules.All(r => (r.race == true) == parallelQuery).Should().BeTrue();
+        }
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task GenerateClientConfigContent_ProtectDomain_MultipleServers_ShouldUseAllDirectServers(bool parallelQuery)
+    {
+        var config = CoreConfigTestFactory.CreateConfig(ECoreType.sing_box);
+        config.SimpleDNSItem.ParallelQuery = parallelQuery;
+        config.SimpleDNSItem.DirectDNS = "1.1.1.1,2.2.2.2";
+        CoreConfigTestFactory.BindAppManagerConfig(config);
+
+        var node = CoreConfigTestFactory.CreateSocksNode(ECoreType.sing_box, "n-main", "main");
+        var context = CoreConfigTestFactory.CreateContext(config, node, ECoreType.sing_box) with
+        {
+            ProtectDomainList = ["protect.example.com"],
+        };
+
+        var cfg = GenerateConfig(context);
+
+        var evaluateRules = cfg.dns.rules
+            .Where(r => r.domain?.Contains("protect.example.com") == true && r.action == "evaluate")
+            .ToList();
+        var servers = evaluateRules.Select(r => r.server).OrderBy(s => s, StringComparer.Ordinal).ToList();
+        await servers.SequenceEqual([$"{Global.SingboxDirectDNSTagPrefix}1", $"{Global.SingboxDirectDNSTagPrefix}2"])
+            .Should().BeTrue();
+
+        var respondRules = cfg.dns.rules
+            .Where(r => r.action == "respond" && evaluateRules.Any(e => e.tag == r.match_response))
+            .ToList();
+        await respondRules.Should().HaveCount(2);
+        await respondRules.All(r => (r.race == true) == parallelQuery).Should().BeTrue();
+    }
+
+    [Test]
     [Arguments(false, false)]
     [Arguments(true, false)]
     [Arguments(true, true)]
@@ -310,6 +378,38 @@ public class CoreConfigSingboxDnsTests : CoreConfigSingboxServiceTestsBase
     }
 
     [Test]
+    public async Task GenerateClientConfigContent_DnsLocalSuffix_ShouldUseDefaultDirectDialer()
+    {
+        var config = CoreConfigTestFactory.CreateConfig(ECoreType.sing_box);
+        config.SimpleDNSItem.DirectDNS = "https+local://doh.pub/dns-query";
+        config.SimpleDNSItem.RemoteDNS = "https+local://dns.google/dns-query,https://cloudflare-dns.com/dns-query";
+        CoreConfigTestFactory.BindAppManagerConfig(config);
+
+        var node = CoreConfigTestFactory.CreateSocksNode(ECoreType.sing_box, "n-main", "main");
+        var context = CoreConfigTestFactory.CreateContext(config, node, ECoreType.sing_box);
+
+        var cfg = GenerateConfig(context);
+
+        var directServer = cfg.dns.servers.Single(s => s.tag == Global.SingboxDirectDNSTag);
+        await directServer.type.Should().BeEqualTo("https");
+        await directServer.server.Should().BeEqualTo("doh.pub");
+        await directServer.detour.Should().BeNull();
+        await directServer.domain_resolver.Should().BeEqualTo(Global.SingboxLocalDNSTag);
+
+        var localRemoteServer = cfg.dns.servers.Single(s => s.tag == Global.SingboxRemoteDNSTag);
+        await localRemoteServer.type.Should().BeEqualTo("https");
+        await localRemoteServer.server.Should().BeEqualTo("dns.google");
+        await localRemoteServer.detour.Should().BeNull();
+        await localRemoteServer.domain_resolver.Should().BeEqualTo(Global.SingboxLocalDNSTag);
+
+        var proxyRemoteServer = cfg.dns.servers.Single(s => s.tag == $"{Global.SingboxRemoteDNSTagPrefix}2");
+        await proxyRemoteServer.type.Should().BeEqualTo("https");
+        await proxyRemoteServer.server.Should().BeEqualTo("cloudflare-dns.com");
+        await proxyRemoteServer.detour.Should().BeEqualTo(Global.ProxyTag);
+        await proxyRemoteServer.domain_resolver.Should().BeEqualTo(Global.SingboxLocalDNSTag);
+    }
+
+    [Test]
     public async Task GenerateClientConfigContent_AddCommonHostsWithCustomHosts_ShouldNotMutateGlobalPredefinedHosts()
     {
         var originalDnsGoogle = Global.PredefinedHosts["dns.google"].ToList();
@@ -336,5 +436,32 @@ public class CoreConfigSingboxDnsTests : CoreConfigSingboxServiceTestsBase
         await Global.PredefinedHosts.ContainsKey(customHost).Should().BeFalse();
         await Global.PredefinedHosts["dns.google"].SequenceEqual(originalDnsGoogle).Should().BeTrue();
         await Global.PredefinedHosts.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(originalKeys).Should().BeTrue();
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments(" , ")]
+    public async Task GenerateClientConfigContent_EmptyDnsFields_ShouldFallBackToDefaults(string? dns)
+    {
+        var config = CoreConfigTestFactory.CreateConfig(ECoreType.sing_box);
+        config.SimpleDNSItem.DirectDNS = dns;
+        config.SimpleDNSItem.RemoteDNS = dns;
+        config.SimpleDNSItem.BootstrapDNS = dns;
+        CoreConfigTestFactory.BindAppManagerConfig(config);
+
+        var node = CoreConfigTestFactory.CreateSocksNode(ECoreType.sing_box, "n-main", "main");
+        var context = CoreConfigTestFactory.CreateContext(config, node, ECoreType.sing_box);
+
+        var result = new CoreConfigSingboxService(context).GenerateClientConfigContent();
+
+        await result.Success.Should().BeTrue().Because($"ret msg: {result.Msg}");
+        var cfg = JsonUtils.Deserialize<SingboxConfig>(result.Data!.ToString())!;
+        var tags = cfg.dns?.servers?.Select(s => s.tag).ToList() ?? [];
+        await tags.Should().Contain(Global.SingboxLocalDNSTag);
+        await tags.Should().Contain(Global.SingboxDirectDNSTag);
+        await tags.Should().Contain(Global.SingboxRemoteDNSTag);
+        await tags.Should().Contain(cfg.dns!.final);
+        await tags.Should().Contain(cfg.route.default_domain_resolver!.server);
     }
 }

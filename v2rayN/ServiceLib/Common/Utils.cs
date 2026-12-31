@@ -112,18 +112,7 @@ public class Utils
                 return string.Empty;
             }
 
-            plainText = plainText.Trim()
-                .ReplaceLineBreaks("")
-                .Replace('_', '/')
-                .Replace('-', '+')
-                .Replace(" ", "");
-
-            if (plainText.Length % 4 > 0)
-            {
-                plainText = plainText.PadRight(plainText.Length + 4 - (plainText.Length % 4), '=');
-            }
-
-            var data = Convert.FromBase64String(plainText);
+            var data = Convert.FromBase64String(NormalizeBase64(plainText));
             return Encoding.UTF8.GetString(data);
         }
         catch (Exception ex)
@@ -132,6 +121,22 @@ public class Utils
         }
 
         return string.Empty;
+    }
+
+    private static string NormalizeBase64(string plainText)
+    {
+        plainText = plainText.Trim()
+            .ReplaceLineBreaks("")
+            .Replace('_', '/')
+            .Replace('-', '+')
+            .Replace(" ", "");
+
+        if (plainText.Length % 4 > 0)
+        {
+            plainText = plainText.PadRight(plainText.Length + 4 - (plainText.Length % 4), '=');
+        }
+
+        return plainText;
     }
 
     public static bool ToBool(object obj)
@@ -309,6 +314,7 @@ public class Utils
             return false;
         }
 
+        plainText = NormalizeBase64(plainText);
         var buffer = new Span<byte>(new byte[plainText.Length]);
         return Convert.TryFromBase64String(plainText, buffer, out var _);
     }
@@ -368,6 +374,8 @@ public class Utils
             .Where(line => !string.IsNullOrWhiteSpace(line) && !line.StartsWith('#'))
             // split on spaces and tabs; lines that are tab-separated only must be kept as well
             .Select(line => line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            // a trailing comment is not a value, but "example.com #3" is: it sets the response code
+            .Select(parts => parts.TakeWhile((part, i) => !part.StartsWith('#') || (i == 1 && int.TryParse(part.AsSpan(1), out _))).ToArray())
             .Where(parts => parts.Length >= 2)
             .GroupBy(parts => parts[0])
             .ToDictionary(
@@ -925,7 +933,7 @@ public class Utils
     /// <returns></returns>
     // Local patch: fork fix version shown in the window title. Bump on
     // every fix release (see LOCAL-PATCHES.md release checklist).
-    public const string LocalFixVersion = "fix.9";
+    public const string LocalFixVersion = "fix.1";
 
     public static string GetVersion(bool blFull = true)
     {
@@ -947,12 +955,13 @@ public class Utils
     {
         try
         {
-            return Assembly.GetExecutingAssembly()?.GetName()?.Version?.ToString(3) ?? "0.0";
+            var version = typeof(Utils).Assembly.GetName().Version ?? Assembly.GetEntryAssembly()?.GetName().Version;
+            return version?.ToString(3) ?? "0.0.0";
         }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
-            return "0.0";
+            return "0.0.0";
         }
     }
 

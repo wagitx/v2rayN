@@ -95,22 +95,21 @@ public partial class CoreConfigV2rayService
             }
 
             // DNS routing
-            _coreConfig.routing.rules.Insert(0, new()
-            {
-                inboundTag = [Global.DirectDnsTag],
-                outboundTag = Global.DirectTag,
-            });
-
-            var finalRule = BuildFinalRule();
+            var finalRule = BuildFinalRule(false);
             dnsItem.tag = Global.DnsTag;
             // Local patch (Clash alignment): with the all-direct DNS switch on,
             // DNS traffic itself also travels direct instead of via the proxy.
             var allDirectDns = simpleDnsItem.AllDirectDns == true;
-            _coreConfig.routing.rules.Add(new()
+            _coreConfig.routing.rules.Insert(0, new()
             {
                 inboundTag = [Global.DnsTag],
                 outboundTag = allDirectDns ? Global.DirectTag : finalRule.outboundTag,
                 balancerTag = allDirectDns ? null : finalRule.balancerTag,
+            });
+            _coreConfig.routing.rules.Insert(0, new()
+            {
+                inboundTag = [Global.DirectDnsTag],
+                outboundTag = Global.DirectTag,
             });
 
             _coreConfig.dns = (JsonObject)JsonUtils.SerializeToNode(dnsItem);

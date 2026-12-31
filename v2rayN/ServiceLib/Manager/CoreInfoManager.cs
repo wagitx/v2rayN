@@ -1,8 +1,13 @@
+using CliWrap;
+using CliWrap.Buffered;
+
 namespace ServiceLib.Manager;
 
-public sealed class CoreInfoManager
+public sealed partial class CoreInfoManager
 {
     private static readonly Lazy<CoreInfoManager> _instance = new(() => new());
+    private readonly ConcurrentDictionary<ECoreType, SemanticVersion> _coreVersionCache = new();
+    private readonly SemaphoreSlim _coreVersionLock = new(1, 1);
     private List<CoreInfo>? _coreInfo;
     public static CoreInfoManager Instance => _instance.Value;
 
@@ -70,6 +75,85 @@ public sealed class CoreInfoManager
         }
 
         return lst;
+    }
+
+    [GeneratedRegex(@"v?(?<version>\d+\.\d+\.\d+(?:-[0-9a-zA-Z.-]+)?(?:\+[0-9a-zA-Z.-]+)?)", RegexOptions.IgnoreCase)]
+    private static partial Regex SemVerRegex();
+
+    public async Task<SemanticVersion> GetCoreVersion(ECoreType coreType, CancellationToken cancellationToken = default)
+    {
+        if (_coreVersionCache.TryGetValue(coreType, out var cached))
+        {
+            return cached;
+        }
+
+        await _coreVersionLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_coreVersionCache.TryGetValue(coreType, out cached))
+            {
+                return cached;
+            }
+
+            var version = await ReadCoreVersion(coreType, cancellationToken);
+            _coreVersionCache[coreType] = version;
+            return version;
+        }
+        finally
+        {
+            _coreVersionLock.Release();
+        }
+    }
+
+    public async Task<SemanticVersion> RefreshCoreVersion(ECoreType coreType, CancellationToken cancellationToken = default, bool throwOnError = false)
+    {
+        await _coreVersionLock.WaitAsync(cancellationToken);
+        try
+        {
+            var version = await ReadCoreVersion(coreType, cancellationToken);
+            _coreVersionCache[coreType] = version;
+            return version;
+        }
+        // A missing core can be installed. A failed probe of an installed core
+        // must not be mistaken for version 0.0.0 during an update check.
+        catch (Exception ex) when (!throwOnError || ex is FileNotFoundException)
+        {
+            Logging.SaveLog($"Failed to get core version for {coreType}", ex);
+            return SemanticVersion.Zero;
+        }
+        finally
+        {
+            _coreVersionLock.Release();
+        }
+    }
+
+    private async Task<SemanticVersion> ReadCoreVersion(ECoreType coreType, CancellationToken cancellationToken)
+    {
+        var coreInfo = GetCoreInfo(coreType);
+        if (coreInfo == null || coreInfo.VersionArg.IsNullOrEmpty())
+        {
+            throw new ArgumentException($"CoreInfo not found or VersionArg is empty for coreType: {coreType}");
+        }
+
+        var filePath = GetCoreExecFile(coreInfo, out _);
+        if (filePath.IsNullOrEmpty())
+        {
+            throw new FileNotFoundException($"Core executable not found for coreType: {coreType}");
+        }
+
+        var result = await Cli.Wrap(filePath)
+            .WithArguments(coreInfo.VersionArg)
+            .ExecuteBufferedAsync(cancellationToken);
+        if (!result.IsSuccess)
+        {
+            throw new InvalidOperationException($"Failed to run {filePath} {coreInfo.VersionArg}: exit code {result.ExitCode}");
+        }
+        var match = SemVerRegex().Match(result.StandardOutput);
+        if (!match.Success)
+        {
+            throw new FormatException($"Failed to parse version from output for {coreType}");
+        }
+        return new SemanticVersion(match.Groups["version"].Value);
     }
 
     public bool IsCheckUpdateSupported(ECoreType type)
@@ -232,7 +316,7 @@ public sealed class CoreInfoManager
                     DownloadUrlLinuxLoong64 = urlSingbox + "/download/{0}/sing-box-{1}-linux-loong64.tar.gz",
                     DownloadUrlOSX64 = urlSingbox + "/download/{0}/sing-box-{1}-darwin-amd64.tar.gz",
                     DownloadUrlOSXArm64 = urlSingbox + "/download/{0}/sing-box-{1}-darwin-arm64.tar.gz",
-                    //LockedMaxVersion = new SemanticVersion(1, 14, int.MaxValue),
+                    //LockedMaxVersion = new SemanticVersion(1, 15, int.MaxValue),
                     Match = "sing-box",
                     VersionArg = "version",
                 },

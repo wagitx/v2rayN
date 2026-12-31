@@ -33,9 +33,30 @@ public class CoreConfigContextBuilder
     /// </summary>
     public static async Task<CoreConfigContextBuilderResult> Build(Config config, ProfileItem node)
     {
+        var context = await CreateContextAsync(config, node);
+        var validatorResult = NodeValidatorResult.Empty();
+        var (actNode, nodeValidatorResult) = await ResolveNodeAsync(context, node);
+        if (!nodeValidatorResult.Success)
+        {
+            return new CoreConfigContextBuilderResult(context, nodeValidatorResult);
+        }
+
+        context = context with { Node = actNode };
+        validatorResult.Warnings.AddRange(nodeValidatorResult.Warnings);
+        context = await ProcessRoutingAsync(context, validatorResult);
+        context = await ProcessCoreVersion(context, validatorResult);
+        context = ProcessTunRouteExcludeAddresses(context, config, validatorResult);
+        context = ProcessSendThrough(context, validatorResult);
+        context = ProcessBindInterface(context, validatorResult);
+
+        return new CoreConfigContextBuilderResult(context, validatorResult);
+    }
+
+    private static async Task<CoreConfigContext> CreateContextAsync(Config config, ProfileItem node)
+    {
         var runCoreType = AppManager.Instance.GetCoreType(node, node.ConfigType);
         var coreType = runCoreType == ECoreType.sing_box ? ECoreType.sing_box : ECoreType.Xray;
-        var context = new CoreConfigContext
+        return new CoreConfigContext
         {
             Node = node,
             RunCoreType = runCoreType,
@@ -51,116 +72,170 @@ public class CoreConfigContextBuilder
             IsMacOS = Utils.IsMacOS(),
             IsLinux = Utils.IsLinux(),
             HasGlobalIPv6Address = Utils.HasGlobalIPv6Address(),
-            ProtectCoreTypeList = config.TunModeItem.EnableTun ? [ECoreType.Xray, ECoreType.sing_box] : []
+            ProtectCoreTypeList = config.TunModeItem.EnableTun ? [ECoreType.Xray, ECoreType.sing_box] : [],
         };
-        var validatorResult = NodeValidatorResult.Empty();
-        var (actNode, nodeValidatorResult) = await ResolveNodeAsync(context, node);
-        if (!nodeValidatorResult.Success)
-        {
-            return new CoreConfigContextBuilderResult(context, nodeValidatorResult);
-        }
-        context = context with { Node = actNode };
-        validatorResult.Warnings.AddRange(nodeValidatorResult.Warnings);
-        if (!(context.RoutingItem?.RuleSet.IsNullOrEmpty() ?? true)
-            || context.RoutingItem?.FinalOutboundTag.IsNotEmpty() == true)
-        {
-            var routing = context.RoutingItem;
-            var rules = JsonUtils.Deserialize<List<RulesItem>>(routing?.RuleSet) ?? [];
-            foreach (var ruleItem in rules.Where(ruleItem =>
-                         ruleItem.Enabled && !Global.OutboundTags.Contains(ruleItem.OutboundTag)))
-            {
-                ruleItem.OutboundTag = await ResolveRoutingOutboundAsync(ruleItem.OutboundTag, ruleItem.Remarks);
-            }
+    }
 
-            if (routing is not null
-                && routing.FinalOutboundTag.IsNotEmpty()
-                && !Global.OutboundTags.Contains(routing.FinalOutboundTag))
-            {
-                routing.FinalOutboundTag = await ResolveRoutingOutboundAsync(routing.FinalOutboundTag, null, true);
-            }
+    private static async Task<CoreConfigContext> ProcessRoutingAsync(
+        CoreConfigContext context,
+        NodeValidatorResult validatorResult)
+    {
+        if ((context.RoutingItem?.RuleSet.IsNullOrEmpty() ?? true)
+            && context.RoutingItem?.FinalOutboundTag.IsNotEmpty() != true)
+        {
+            return context;
         }
 
-        async Task<string> ResolveRoutingOutboundAsync(string? outboundTag, string? remarks, bool isFinal = false)
+        var routing = context.RoutingItem;
+        var rules = JsonUtils.Deserialize<List<RulesItem>>(routing?.RuleSet) ?? [];
+        foreach (var ruleItem in rules.Where(ruleItem =>
+                     ruleItem.Enabled && !Global.OutboundTags.Contains(ruleItem.OutboundTag)))
         {
-            if (outboundTag.IsNullOrEmpty())
-            {
-                validatorResult.Warnings.Add(string.Format(ResUI.MsgRoutingRuleEmptyOutboundTag, remarks));
-                return Global.ProxyTag;
-            }
-            var ruleOutboundNode = await ConfigDbQuery.GetProfileItemViaRemarks(outboundTag);
-            if (ruleOutboundNode == null)
-            {
-                validatorResult.Warnings.Add(isFinal
-                    ? string.Format(ResUI.MsgFinalOutboundNodeNotFound, outboundTag)
-                    : string.Format(ResUI.MsgRoutingRuleOutboundNodeNotFound, remarks, outboundTag));
-                return Global.ProxyTag;
-            }
-
-            var (actRuleNode, ruleNodeValidatorResult) = await ResolveNodeAsync(context, ruleOutboundNode, false);
-            validatorResult.Warnings.AddRange(ruleNodeValidatorResult.Warnings.Select(w => isFinal
-                ? string.Format(ResUI.MsgFinalOutboundNodeWarning, outboundTag, w)
-                : string.Format(ResUI.MsgRoutingRuleOutboundNodeWarning, remarks, outboundTag, w)));
-            if (!ruleNodeValidatorResult.Success)
-            {
-                validatorResult.Warnings.AddRange(ruleNodeValidatorResult.Errors.Select(e => isFinal
-                    ? string.Format(ResUI.MsgFinalOutboundNodeError, outboundTag, e)
-                    : string.Format(ResUI.MsgRoutingRuleOutboundNodeError, remarks, outboundTag, e)));
-                return Global.ProxyTag;
-            }
-
-            context.AllProxiesMap[$"remark:{outboundTag}"] = actRuleNode;
-            return outboundTag;
+            ruleItem.OutboundTag = await ResolveRoutingOutboundAsync(
+                context, ruleItem.OutboundTag, ruleItem.Remarks, false, validatorResult);
         }
 
-        if (context.IsTunEnabled && context.AppConfig.TunModeItem.RouteExcludeAddress is { Count: > 0 })
+        if (routing is not null
+            && routing.FinalOutboundTag.IsNotEmpty()
+            && !Global.OutboundTags.Contains(routing.FinalOutboundTag))
         {
-            var appConfig = JsonUtils.DeepCopy(config);
-            var routeExcludeAddressList = new List<string>();
-            foreach (var addr in context.AppConfig.TunModeItem.RouteExcludeAddress)
+            routing.FinalOutboundTag = await ResolveRoutingOutboundAsync(
+                context, routing.FinalOutboundTag, null, true, validatorResult);
+        }
+
+        return context;
+    }
+
+    private static async Task<string> ResolveRoutingOutboundAsync(
+        CoreConfigContext routingContext,
+        string? outboundTag,
+        string? remarks,
+        bool isFinal,
+        NodeValidatorResult validatorResult)
+    {
+        if (outboundTag.IsNullOrEmpty())
+        {
+            validatorResult.Warnings.Add(string.Format(ResUI.MsgRoutingRuleEmptyOutboundTag, remarks));
+            return Global.ProxyTag;
+        }
+
+        var ruleOutboundNode = await ConfigDbQuery.GetProfileItemViaRemarks(outboundTag);
+        if (ruleOutboundNode == null)
+        {
+            validatorResult.Warnings.Add(isFinal
+                ? string.Format(ResUI.MsgFinalOutboundNodeNotFound, outboundTag)
+                : string.Format(ResUI.MsgRoutingRuleOutboundNodeNotFound, remarks, outboundTag));
+            return Global.ProxyTag;
+        }
+
+        var (actRuleNode, ruleNodeValidatorResult) = await ResolveNodeAsync(routingContext, ruleOutboundNode, false);
+        validatorResult.Warnings.AddRange(ruleNodeValidatorResult.Warnings.Select(w => isFinal
+            ? string.Format(ResUI.MsgFinalOutboundNodeWarning, outboundTag, w)
+            : string.Format(ResUI.MsgRoutingRuleOutboundNodeWarning, remarks, outboundTag, w)));
+        if (!ruleNodeValidatorResult.Success)
+        {
+            validatorResult.Warnings.AddRange(ruleNodeValidatorResult.Errors.Select(e => isFinal
+                ? string.Format(ResUI.MsgFinalOutboundNodeError, outboundTag, e)
+                : string.Format(ResUI.MsgRoutingRuleOutboundNodeError, remarks, outboundTag, e)));
+            return Global.ProxyTag;
+        }
+
+        routingContext.AllProxiesMap[$"remark:{outboundTag}"] = actRuleNode;
+        return outboundTag;
+    }
+
+    private static CoreConfigContext ProcessTunRouteExcludeAddresses(
+        CoreConfigContext context,
+        Config config,
+        NodeValidatorResult validatorResult)
+    {
+        if (!context.IsTunEnabled || context.AppConfig.TunModeItem.RouteExcludeAddress is not { Count: > 0 })
+        {
+            return context;
+        }
+
+        var appConfig = JsonUtils.DeepCopy(config);
+        var routeExcludeAddressList = new List<string>();
+        foreach (var addr in context.AppConfig.TunModeItem.RouteExcludeAddress)
+        {
+            try
             {
-                try
-                {
-                    IPNetwork2.Parse(addr);
-                    routeExcludeAddressList.Add(addr);
-                }
-                catch
-                {
-                    validatorResult.Warnings.Add(string.Format(ResUI.MsgTunRouteExcludeInvalidAddress, addr));
-                }
+                IPNetwork2.Parse(addr);
+                routeExcludeAddressList.Add(addr);
             }
-            appConfig.TunModeItem.RouteExcludeAddress = routeExcludeAddressList;
-            context = context with { AppConfig = appConfig };
+            catch
+            {
+                validatorResult.Warnings.Add(string.Format(ResUI.MsgTunRouteExcludeInvalidAddress, addr));
+            }
         }
-        if (!context.AppConfig.CoreBasicItem.SendThrough.IsNullOrEmpty()
-            && !Utils.IsLocalIP(context.AppConfig.CoreBasicItem.SendThrough))
+
+        appConfig.TunModeItem.RouteExcludeAddress = routeExcludeAddressList;
+        return context with { AppConfig = appConfig };
+    }
+
+    private static CoreConfigContext ProcessSendThrough(
+        CoreConfigContext context,
+        NodeValidatorResult validatorResult)
+    {
+        if (context.AppConfig.CoreBasicItem.SendThrough.IsNullOrEmpty()
+            || Utils.IsLocalIP(context.AppConfig.CoreBasicItem.SendThrough))
         {
-            validatorResult.Warnings.Add(string.Format(ResUI.MsgInvalidProperty, ResUI.TbSettingsSendThrough));
-            var appConfig = JsonUtils.DeepCopy(context.AppConfig);
-            appConfig.CoreBasicItem.SendThrough = string.Empty;
-            context = context with { AppConfig = appConfig };
+            return context;
         }
+
+        validatorResult.Warnings.Add(string.Format(ResUI.MsgInvalidProperty, ResUI.TbSettingsSendThrough));
+        var appConfig = JsonUtils.DeepCopy(context.AppConfig);
+        appConfig.CoreBasicItem.SendThrough = string.Empty;
+        return context with { AppConfig = appConfig };
+    }
+
+    private static CoreConfigContext ProcessBindInterface(
+        CoreConfigContext context,
+        NodeValidatorResult validatorResult)
+    {
         var bindInterface = context.AppConfig.CoreBasicItem.BindInterface?.TrimEx();
-        if (bindInterface.IsNotEmpty())
+        if (bindInterface.IsNullOrEmpty())
         {
-            if (NetworkUtils.IsAutoBindInterface(bindInterface))
-            {
-                bindInterface = NetworkUtils.GetDefaultPhysicalInterfaceName()?.TrimEx();
-            }
-
-            if (bindInterface.IsNullOrEmpty()
-                || !Utils.ContainsInterfaceName(bindInterface)
-                || !(context.IsTunEnabled || context.IsWindows))
-            {
-                validatorResult.Warnings.Add(string.Format(ResUI.MsgInvalidProperty, ResUI.TbSettingsBindInterface));
-                bindInterface = string.Empty;
-            }
-
-            var appConfig = JsonUtils.DeepCopy(context.AppConfig);
-            appConfig.CoreBasicItem.BindInterface = bindInterface;
-            context = context with { AppConfig = appConfig };
+            return context;
         }
 
-        return new CoreConfigContextBuilderResult(context, validatorResult);
+        if (NetworkUtils.IsAutoBindInterface(bindInterface))
+        {
+            bindInterface = NetworkUtils.GetDefaultPhysicalInterfaceName()?.TrimEx();
+        }
+
+        if (bindInterface.IsNullOrEmpty()
+            || !Utils.ContainsInterfaceName(bindInterface)
+            || !(context.IsTunEnabled || context.IsWindows))
+        {
+            validatorResult.Warnings.Add(string.Format(ResUI.MsgInvalidProperty, ResUI.TbSettingsBindInterface));
+            bindInterface = string.Empty;
+        }
+
+        var appConfig = JsonUtils.DeepCopy(context.AppConfig);
+        appConfig.CoreBasicItem.BindInterface = bindInterface;
+        return context with { AppConfig = appConfig };
+    }
+
+    private static async Task<CoreConfigContext> ProcessCoreVersion(
+        CoreConfigContext context,
+        NodeValidatorResult validatorResult)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var version = await CoreInfoManager.Instance.GetCoreVersion(context.RunCoreType, cts.Token);
+            return context with { CoreVersion = version };
+        }
+        catch (OperationCanceledException) when (cts.Token.IsCancellationRequested)
+        {
+            validatorResult.Warnings.Add($"Get core version timeout ({context.RunCoreType})");
+        }
+        catch (Exception ex)
+        {
+            validatorResult.Warnings.Add($"Get core version failed ({context.RunCoreType}): {ex.Message}");
+        }
+        return context;
     }
 
     /// <summary>
@@ -223,7 +298,8 @@ public class CoreConfigContextBuilder
         {
             var preSocksResult = await Build(nodeContext.AppConfig, preSocksItem);
 
-            var protectCoreTypeList = new HashSet<ECoreType>(nodeContext.ProtectCoreTypeList) { nodeContext.RunCoreType };
+            var protectCoreTypeList =
+                new HashSet<ECoreType>(nodeContext.ProtectCoreTypeList) { nodeContext.RunCoreType };
 
             return preSocksResult with
             {
@@ -346,11 +422,11 @@ public class CoreConfigContextBuilder
     /// </summary>
     private static async Task<NodeValidatorResult> RegisterNodeAsync(CoreConfigContext context, ProfileItem node)
     {
-        if (node.ConfigType.IsGroupType())
+        if (!node.ConfigType.IsGroupType())
         {
-            return await RegisterGroupNodeAsync(context, node);
+            return await RegisterSingleNodeAsync(context, node);
         }
-        return await RegisterSingleNodeAsync(context, node);
+        return await RegisterGroupNodeAsync(context, node);
     }
 
     /// <summary>
@@ -375,7 +451,8 @@ public class CoreConfigContextBuilder
             }
             if (!File.Exists(addressFileName))
             {
-                nodeValidatorResult.Errors.Add(string.Format(ResUI.MsgCustomOutboundFileNotFound, node.Remarks, addressFileName));
+                nodeValidatorResult.Errors.Add(string.Format(ResUI.MsgCustomOutboundFileNotFound, node.Remarks,
+                    addressFileName));
             }
             try
             {
@@ -384,7 +461,8 @@ public class CoreConfigContextBuilder
             }
             catch
             {
-                nodeValidatorResult.Errors.Add(string.Format(ResUI.MsgCustomOutboundFileNotFound, node.Remarks, addressFileName));
+                nodeValidatorResult.Errors.Add(string.Format(ResUI.MsgCustomOutboundFileNotFound, node.Remarks,
+                    addressFileName));
             }
         }
 
@@ -424,16 +502,9 @@ public class CoreConfigContextBuilder
         }
 
         // xhttp downloadSettings address protect
-        var xhttpExtra = node.GetTransportExtra().XhttpExtra;
-        if (!string.IsNullOrEmpty(xhttpExtra)
-            && JsonUtils.ParseJson(xhttpExtra) is JsonObject extra
-            && extra.TryGetPropertyValue("downloadSettings", out var dsNode)
-            && dsNode is JsonObject downloadSettings
-            && downloadSettings.TryGetPropertyValue("address", out var dAddrNode)
-            && dAddrNode is JsonValue dAddrValue
-            && dAddrValue.TryGetValue(out string? dAddr)
-            && !string.IsNullOrEmpty(dAddr)
-            && Utils.IsDomain(dAddr))
+        var dAddr = JsonUtils.ParseJson(node.GetTransportExtra().XhttpExtra)
+            .GetString("downloadSettings.address");
+        if (!string.IsNullOrEmpty(dAddr) && Utils.IsDomain(dAddr))
         {
             context.ProtectDomainList.Add(dAddr);
         }
@@ -442,8 +513,7 @@ public class CoreConfigContextBuilder
     }
 
     /// <summary>
-    ///     Entry point for registering a group node. Initialises the visited/ancestor sets
-    ///     and delegates to <see cref="TraverseGroupNodeAsync" />.
+    ///     Registers a group node after normalising nested, single-node and duplicate children.
     /// </summary>
     private static async Task<NodeValidatorResult> RegisterGroupNodeAsync(CoreConfigContext context,
         ProfileItem node)
@@ -453,89 +523,224 @@ public class CoreConfigContextBuilder
             return NodeValidatorResult.Empty();
         }
 
-        HashSet<string> ancestors = [node.IndexId];
-        HashSet<string> globalVisited = [node.IndexId];
-        return await TraverseGroupNodeAsync(context, node, globalVisited, ancestors);
+        var (entries, validatorResult) = await ResolveGroupAsync(context, node,
+            [], [node.IndexId], []);
+        if (!validatorResult.Success)
+        {
+            return validatorResult;
+        }
+
+        var childIndexIdList = entries.Select(entry => MaterializeEntry(context, entry).IndexId).ToList();
+        node.SetProtocolExtra(node.GetProtocolExtra() with { ChildItems = Utils.List2String(childIndexIdList) });
+        context.AllProxiesMap[node.IndexId] = node;
+        return validatorResult;
     }
 
-    /// <summary>
-    ///     Recursively walks the children of a group node, registering valid leaf nodes
-    ///     and nested groups. Detects cycles via <paramref name="ancestorsGroup" /> and
-    ///     deduplicates shared nodes via <paramref name="globalVisitedGroup" />.
-    /// </summary>
-    private static async Task<NodeValidatorResult> TraverseGroupNodeAsync(
-        CoreConfigContext context,
-        ProfileItem node,
-        HashSet<string> globalVisitedGroup,
-        HashSet<string> ancestorsGroup)
+    private static async Task<(List<GroupEntry> Entries, NodeValidatorResult ValidatorResult)> ResolveGroupAsync(
+        CoreConfigContext context, ProfileItem group, HashSet<string> globalVisited,
+        HashSet<string> ancestors, Dictionary<string, List<GroupEntry>> resolvedGroupCache)
     {
-        var (groupChildList, _) = await GroupProfileManager.GetChildProfileItems(node);
-        List<string> childIndexIdList = [];
-        var childNodeValidatorResult = NodeValidatorResult.Empty();
+        if (resolvedGroupCache.TryGetValue(group.IndexId, out var cached))
+        {
+            return (cached, NodeValidatorResult.Empty());
+        }
+
+        var (groupChildList, _) = await GroupProfileManager.GetChildProfileItems(group);
+        var entries = new List<GroupEntry>();
+        var validatorResult = NodeValidatorResult.Empty();
         foreach (var childNode in groupChildList)
         {
-            if (ancestorsGroup.Contains(childNode.IndexId))
+            if (ancestors.Contains(childNode.IndexId))
             {
-                childNodeValidatorResult.Errors.Add(
-                    string.Format(ResUI.MsgGroupCycleDependency, node.Remarks, childNode.Remarks));
-                continue;
-            }
-
-            if (globalVisitedGroup.Contains(childNode.IndexId))
-            {
-                childIndexIdList.Add(childNode.IndexId);
+                validatorResult.Errors.Add(
+                    string.Format(ResUI.MsgGroupCycleDependency, group.Remarks, childNode.Remarks));
                 continue;
             }
 
             if (!childNode.ConfigType.IsGroupType())
             {
-                var childNodeResult = await RegisterSingleNodeAsync(context, childNode);
-                childNodeValidatorResult.Warnings.AddRange(childNodeResult.Warnings.Select(w =>
-                    string.Format(ResUI.MsgGroupChildNodeWarning, node.Remarks, childNode.Remarks, w)));
-                childNodeValidatorResult.Errors.AddRange(childNodeResult.Errors.Select(e =>
-                    string.Format(ResUI.MsgGroupChildNodeError, node.Remarks, childNode.Remarks, e)));
-                if (!childNodeResult.Success)
+                if (!globalVisited.Contains(childNode.IndexId))
                 {
-                    continue;
+                    var childNodeResult = await RegisterSingleNodeAsync(context, childNode);
+                    AddChildMessages(validatorResult, childNodeResult, false, group, childNode);
+                    if (!childNodeResult.Success)
+                    {
+                        continue;
+                    }
+                    globalVisited.Add(childNode.IndexId);
                 }
-
-                globalVisitedGroup.Add(childNode.IndexId);
-                childIndexIdList.Add(childNode.IndexId);
+                entries.Add(new GroupEntry(childNode.IndexId,
+                    context.AllProxiesMap.GetValueOrDefault(childNode.IndexId) ?? childNode));
                 continue;
             }
 
-            var newAncestorsGroup = new HashSet<string>(ancestorsGroup) { childNode.IndexId };
-            var childGroupResult =
-                await TraverseGroupNodeAsync(context, childNode, globalVisitedGroup, newAncestorsGroup);
-            childNodeValidatorResult.Warnings.AddRange(childGroupResult.Warnings.Select(w =>
-                string.Format(ResUI.MsgGroupChildGroupNodeWarning, node.Remarks, childNode.Remarks, w)));
-            childNodeValidatorResult.Errors.AddRange(childGroupResult.Errors.Select(e =>
-                string.Format(ResUI.MsgGroupChildGroupNodeError, node.Remarks, childNode.Remarks, e)));
-            if (!childGroupResult.Success)
+            var childGroupResult = await ResolveGroupAsync(context, childNode, globalVisited,
+                [.. ancestors, childNode.IndexId], resolvedGroupCache);
+            AddChildMessages(validatorResult, childGroupResult.ValidatorResult, true, group, childNode);
+            if (!childGroupResult.ValidatorResult.Success)
             {
                 continue;
             }
 
-            globalVisitedGroup.Add(childNode.IndexId);
-            childIndexIdList.Add(childNode.IndexId);
+            if (childNode.ConfigType == group.ConfigType)
+            {
+                entries.AddRange(childGroupResult.Entries);
+            }
+            else if (childGroupResult.Entries.Count == 1)
+            {
+                entries.Add(childGroupResult.Entries[0]);
+            }
+            else
+            {
+                entries.Add(new GroupEntry(childNode.IndexId, Policy: childNode, Children: childGroupResult.Entries));
+            }
         }
 
-        if (childIndexIdList.Count == 0)
+        entries = NormalizeGroupEntries(group, entries, validatorResult);
+        if (entries.Count == 0)
         {
-            childNodeValidatorResult.Errors.Add(string.Format(ResUI.MsgGroupNoValidChildNode, node.Remarks));
-            return childNodeValidatorResult;
+            validatorResult.Errors.Add(string.Format(ResUI.MsgGroupNoValidChildNode, group.Remarks));
+            return (entries, validatorResult);
         }
-        childNodeValidatorResult.Warnings.AddRange(childNodeValidatorResult.Errors);
-        childNodeValidatorResult.Errors.Clear();
 
-        node.SetProtocolExtra(node.GetProtocolExtra() with { ChildItems = Utils.List2String(childIndexIdList) });
-        context.AllProxiesMap[node.IndexId] = node;
-        return childNodeValidatorResult;
+        validatorResult.Warnings.AddRange(validatorResult.Errors);
+        validatorResult.Errors.Clear();
+        resolvedGroupCache[group.IndexId] = entries;
+        return (entries, validatorResult);
+    }
+
+    private static void AddChildMessages(NodeValidatorResult destination, NodeValidatorResult source, bool isGroup,
+        ProfileItem group, ProfileItem child)
+    {
+        destination.Warnings.AddRange(source.Warnings.Select(w =>
+            string.Format(isGroup ? ResUI.MsgGroupChildGroupNodeWarning : ResUI.MsgGroupChildNodeWarning,
+                group.Remarks, child.Remarks, w)));
+        destination.Errors.AddRange(source.Errors.Select(e =>
+            string.Format(isGroup ? ResUI.MsgGroupChildGroupNodeError : ResUI.MsgGroupChildNodeError,
+                group.Remarks, child.Remarks, e)));
     }
 
     /// <summary>
-    /// Get a SOCKS server profile for pre-SOCKS functionality
-    /// Used when TUN mode is enabled or when a custom config has a pre-SOCKS port
+    ///     Normalises children by group type, pruning PolicyGroup children conflicting with neighbors.
+    /// </summary>
+    private static List<GroupEntry> NormalizeGroupEntries(ProfileItem group, List<GroupEntry> entries,
+        NodeValidatorResult validatorResult)
+    {
+        if (group.ConfigType != EConfigType.ProxyChain)
+        {
+            return DeduplicateEntries(entries, group.ConfigType);
+        }
+
+        while (true)
+        {
+            var deduplicated = DeduplicateEntries(entries, EConfigType.ProxyChain);
+            var changed = deduplicated.Count != entries.Count;
+            entries = deduplicated;
+
+            var nextEntries = new List<GroupEntry>(entries.Count);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry.Policy?.ConfigType != EConfigType.PolicyGroup)
+                {
+                    nextEntries.Add(entry);
+                    continue;
+                }
+
+                var forbiddenKeys = nextEntries.Count > 0
+                    ? GetChainNeighborKeys(nextEntries[^1])
+                    : new HashSet<string>(StringComparer.Ordinal);
+                if (i + 1 < entries.Count && entries[i + 1].Item is not null)
+                {
+                    forbiddenKeys.Add(entries[i + 1].Key);
+                }
+
+                var children = entry.Children!;
+                var filteredEntries = children.Where(child => !forbiddenKeys.Contains(child.Key)).ToList();
+                if (filteredEntries.Count == children.Count)
+                {
+                    nextEntries.Add(entry);
+                    continue;
+                }
+
+                changed = true;
+                if (filteredEntries.Count > 0)
+                {
+                    nextEntries.Add(filteredEntries.Count == 1
+                        ? filteredEntries[0]
+                        : entry with { Children = filteredEntries });
+                }
+            }
+
+            entries = nextEntries;
+            if (!changed)
+            {
+                break;
+            }
+        }
+
+        foreach (var grouping in entries.Select((entry, index) => (entry, index))
+                     .GroupBy(x => x.entry.Key, StringComparer.Ordinal))
+        {
+            var indexes = grouping.Select(x => x.index).ToList();
+            if (indexes.Where((index, i) => i > 0 && index - indexes[i - 1] > 1).Any())
+            {
+                validatorResult.Warnings.Add(string.Format(ResUI.MsgGroupChainDuplicateNodeWarning,
+                    group.Remarks, grouping.First().entry.DisplayName));
+            }
+        }
+        return entries;
+    }
+
+    private static HashSet<string> GetChainNeighborKeys(GroupEntry entry)
+    {
+        return entry.Policy?.ConfigType == EConfigType.PolicyGroup
+            ? entry.Children!.Select(child => child.Key).ToHashSet(StringComparer.Ordinal)
+            : [entry.Key];
+    }
+
+    private static List<GroupEntry> DeduplicateEntries(List<GroupEntry> entries, EConfigType groupType)
+    {
+        return groupType switch
+        {
+            EConfigType.PolicyGroup => entries.DistinctBy(child => child.Key, StringComparer.Ordinal).ToList(),
+            EConfigType.ProxyChain => entries.Where((child, index) => index == 0 || entries[index - 1].Key != child.Key)
+                .ToList(),
+            _ => entries,
+        };
+    }
+
+    private static ProfileItem MaterializeEntry(CoreConfigContext context, GroupEntry entry)
+    {
+        if (entry.Item is not null)
+        {
+            return entry.Item;
+        }
+
+        var sourceGroup = entry.Policy!;
+        var childIndexIdList = entry.Children!.Select(child => MaterializeEntry(context, child).IndexId).ToList();
+        var virtualGroup = JsonUtils.DeepCopy(sourceGroup) ?? new ProfileItem
+        {
+            ConfigType = sourceGroup.ConfigType,
+            CoreType = sourceGroup.CoreType,
+            Remarks = sourceGroup.Remarks,
+        };
+        virtualGroup.IndexId = $"inner-{Utils.GetGuid(false)}";
+        virtualGroup.CoreType ??= context.RunCoreType;
+        virtualGroup.SetProtocolExtra(sourceGroup.GetProtocolExtra() with
+        {
+            GroupType = sourceGroup.ConfigType.ToString(),
+            ChildItems = Utils.List2String(childIndexIdList),
+            SubChildItems = null,
+            Filter = null,
+        });
+        context.AllProxiesMap[virtualGroup.IndexId] = virtualGroup;
+        return virtualGroup;
+    }
+
+    /// <summary>
+    ///     Get a SOCKS server profile for pre-SOCKS functionality
+    ///     Used when TUN mode is enabled or when a custom config has a pre-SOCKS port
     /// </summary>
     /// <param name="config">Current configuration</param>
     /// <param name="node">Server node that might need pre-SOCKS</param>
@@ -550,20 +755,22 @@ public class CoreConfigContextBuilder
             && config.TunModeItem.EnableTun
             && enableLegacyProtect)
         {
-            itemSocks = new ProfileItem()
+            itemSocks = new ProfileItem
             {
                 CoreType = ECoreType.sing_box,
                 ConfigType = EConfigType.SOCKS,
                 Address = Global.Loopback,
-                Port = AppManager.Instance.GetLocalPort(EInboundProtocol.socks)
+                Port = ConfigTextHandler.GetLocalPort(),
             };
         }
         else if (node.ConfigType == EConfigType.Custom
-            && node.PreSocksPort is > 0 and <= 65535)
+                 && node.PreSocksPort is > 0 and <= 65535)
         {
             var customPreCoreType = AppManager.Instance.GetCoreType(null, EConfigType.Custom);
-            var preCoreType = (enableLegacyProtect && config.TunModeItem.EnableTun) ? ECoreType.sing_box : customPreCoreType;
-            itemSocks = new ProfileItem()
+            var preCoreType = (enableLegacyProtect && config.TunModeItem.EnableTun)
+                ? ECoreType.sing_box
+                : customPreCoreType;
+            itemSocks = new ProfileItem
             {
                 CoreType = preCoreType,
                 ConfigType = EConfigType.SOCKS,
@@ -572,5 +779,14 @@ public class CoreConfigContextBuilder
             };
         }
         return itemSocks;
+    }
+
+    private sealed record GroupEntry(
+        string Key,
+        ProfileItem? Item = null,
+        ProfileItem? Policy = null,
+        List<GroupEntry>? Children = null)
+    {
+        public string DisplayName => (Item?.Remarks ?? Policy?.Remarks).NullIfEmpty() ?? Key;
     }
 }

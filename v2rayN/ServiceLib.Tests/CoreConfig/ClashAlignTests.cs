@@ -104,7 +104,7 @@ public class ClashAlignTests
         await config.Inbound.First().RouteOnly.Should().BeFalse();
         await config.Inbound.First().AllowLANConn.Should().BeFalse();
         await config.TunModeItem.EnableIPv6Address.Should().BeFalse();
-        await config.Mux4RayItem.XudpProxyUDP443.Should().BeEqualTo("allow");
+        await config.Mux4RayUIItem.XudpProxyUDP443.Should().BeEqualTo("allow");
 
         // Idempotent: a migrated config is never touched again, and a user
         // change made after migration survives.

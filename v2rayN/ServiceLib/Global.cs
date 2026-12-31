@@ -115,6 +115,7 @@ public class Global
     public const string SingboxHostsDNSTag = "hosts-dns";
     public const string SingboxFakeDNSTag = "fake-dns";
     public const string SingboxSrsDownloadHttpClientTag = "srs-download-http-client";
+    public const string SingboxBridgeTag = "bridge-out";
 
     public const int Hysteria2DefaultHopInt = 30;
     public const string PolicyGroupExcludeKeywords = @"剩余|过期|到期|重置|[Rr]emaining|[Ee]xpir|[Rr]eset";
@@ -398,6 +399,20 @@ public class Global
 
     public static readonly HashSet<EConfigType> SingboxOnlyConfigType = SingboxSupportConfigType.Except(XraySupportConfigType).ToHashSet();
 
+    public static readonly HashSet<EConfigType> XrayMuxSupportConfigType =
+    [
+        EConfigType.VMess,
+        EConfigType.VLESS,
+    ];
+
+    public static readonly HashSet<EConfigType> SingboxMuxSupportConfigType =
+    [
+        EConfigType.VMess,
+        EConfigType.VLESS,
+        EConfigType.Trojan,
+        EConfigType.Shadowsocks,
+    ];
+
     public static readonly List<string> DomainStrategies =
     [
         AsIs,
@@ -541,7 +556,8 @@ public class Global
         new("hu", "Magyar"),
         new("id", "Bahasa Indonesia"),
         new("az", "Azərbaycan dili"),
-        new("ar", "العربية")
+        new("ar", "العربية"),
+        new("pt-BR", "Português (Brasil)")
     ];
 
     public static readonly List<string> Languages =
@@ -583,7 +599,6 @@ public class Global
         "socks",
         "socks2",
         "socks3",
-        "dns-module"
     ];
 
     public static readonly List<string> RuleProtocols =
@@ -619,13 +634,6 @@ public class Global
         65535
     ];
 
-    public static readonly List<string> TunStacks =
-    [
-        "gvisor",
-        "system",
-        "mixed"
-    ];
-
     public const string TunDnsModeDefault = "Default";
 
     public static readonly List<string> TunDnsModes =
@@ -649,7 +657,13 @@ public class Global
         "h2mux",
         "smux",
         "yamux",
-        ""
+    ];
+
+    public static readonly List<string> XudpProxyUDP443Options =
+    [
+        "reject",
+        "allow",
+        "skip",
     ];
 
     public static readonly List<string> TuicCongestionControls =

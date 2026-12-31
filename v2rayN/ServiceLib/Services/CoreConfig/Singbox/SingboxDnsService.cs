@@ -34,7 +34,7 @@ public partial class CoreConfigSingboxService
         var simpleDnsItem = context.SimpleDnsItem;
         var finalDns = GenBootstrapDns();
 
-        var directDnsList = ParseDnsAddresses(simpleDnsItem.DirectDNS ?? Global.DomainDirectDNSAddress.First());
+        var directDnsList = ParseDnsAddresses(simpleDnsItem.DirectDNS, Global.DomainDirectDNSAddress.First());
         for (var i = 0; i < directDnsList.Count; i++)
         {
             var directDns = directDnsList[i];
@@ -47,15 +47,14 @@ public partial class CoreConfigSingboxService
         // "remote" servers are the domestic direct servers and carry no proxy
         // detour, so every DNS query travels direct.
         var allDirectDns = simpleDnsItem.AllDirectDns == true;
-        var remoteDnsList = ParseDnsAddresses(allDirectDns
-            ? simpleDnsItem.DirectDNS ?? Global.DomainDirectDNSAddress.First()
-            : simpleDnsItem.RemoteDNS ?? Global.DomainRemoteDNSAddress.First());
+        var remoteDnsList = allDirectDns
+            ? ParseDnsAddresses(simpleDnsItem.DirectDNS, Global.DomainDirectDNSAddress.First())
+            : ParseDnsAddresses(simpleDnsItem.RemoteDNS, Global.DomainRemoteDNSAddress.First(), Global.ProxyTag);
         for (var i = 0; i < remoteDnsList.Count; i++)
         {
             var remoteDns = remoteDnsList[i];
             var tag = string.Format(Global.SingboxRemoteDNSTagTemplate, i + 1);
             remoteDns.tag = tag;
-            remoteDns.detour = allDirectDns ? null : Global.ProxyTag;
             remoteDns.domain_resolver = Global.SingboxLocalDNSTag;
         }
 
@@ -151,7 +150,7 @@ public partial class CoreConfigSingboxService
 
     private Server4Sbox GenBootstrapDns()
     {
-        var finalDns = ParseDnsAddress(context.SimpleDnsItem?.BootstrapDNS ?? Global.DomainPureIPDNSAddress.First());
+        var finalDns = ParseDnsAddresses(context.SimpleDnsItem?.BootstrapDNS, Global.DomainPureIPDNSAddress.First()).First();
         finalDns.tag = Global.SingboxLocalDNSTag;
         _coreConfig.dns ??= new Dns4Sbox();
         _coreConfig.dns.servers ??= [];
@@ -165,33 +164,45 @@ public partial class CoreConfigSingboxService
         _coreConfig.dns ??= new Dns4Sbox();
         _coreConfig.dns.rules ??= [];
 
+        var directDnsList = _coreConfig.dns.servers
+            .Where(s => s.tag?.StartsWith(Global.SingboxDirectDNSTagPrefix) == true).ToList();
+        var remoteDnsList = _coreConfig.dns.servers
+            .Where(s => s.tag?.StartsWith(Global.SingboxRemoteDNSTagPrefix) == true).ToList();
+
         _coreConfig.dns.rules.Add(new()
         {
-            preferred_by = Global.SingboxHostsDNSTag,
+            preferred_by = [Global.SingboxHostsDNSTag],
             server = Global.SingboxHostsDNSTag,
         });
 
         if (context.ProtectDomainList.Count > 0)
         {
-            _coreConfig.dns.rules.Add(new()
+            AddRules(new Rule4Sbox
             {
-                server = Global.SingboxDirectDNSTag,
                 domain = context.ProtectDomainList.ToList(),
-            });
+            }, new RulesItem
+            {
+                Id = "protect-domain",
+                Enabled = true,
+            }, directDnsList);
         }
 
-        _coreConfig.dns.rules.AddRange([
-            new Rule4Sbox
-            {
-                server = Global.SingboxRemoteDNSTag,
-                clash_mode = nameof(ERuleMode.Global),
-            },
-            new Rule4Sbox
-            {
-                server = Global.SingboxDirectDNSTag,
-                clash_mode = nameof(ERuleMode.Direct),
-            },
-        ]);
+        AddRules(new Rule4Sbox
+        {
+            clash_mode = nameof(ERuleMode.Global),
+        }, new RulesItem
+        {
+            Id = "clash-mode-global",
+            Enabled = true,
+        }, remoteDnsList);
+        AddRules(new Rule4Sbox
+        {
+            clash_mode = nameof(ERuleMode.Direct),
+        }, new RulesItem
+        {
+            Id = "clash-mode-direct",
+            Enabled = true,
+        }, directDnsList);
 
         foreach (var kvp in Utils.ParseHostsToDictionary(simpleDnsItem.Hosts))
         {
@@ -307,11 +318,7 @@ public partial class CoreConfigSingboxService
             return;
         }
 
-        var directDnsList = _coreConfig.dns.servers
-            .Where(s => s.tag?.StartsWith(Global.SingboxDirectDNSTagPrefix) == true).ToList();
-        var remoteDnsList = _coreConfig.dns.servers
-            .Where(s => s.tag?.StartsWith(Global.SingboxRemoteDNSTagPrefix) == true).ToList();
-
+        // Local patch P6: DNS rules derive from the effective (forced + preset) rules.
         var rules = RoutingRuleUtils.GetEffectiveRules(routing, _config.RoutingBasicItem);
         var expectedIPCidr = new HashSet<string>();
         var expectedIPsRegions = new HashSet<string>();
@@ -606,8 +613,8 @@ public partial class CoreConfigSingboxService
         });
 
         var finalDnsAddress = string.IsNullOrEmpty(dnsItem?.DomainDNSAddress)
-            ? Global.DomainPureIPDNSAddress.FirstOrDefault()
-            : dnsItem?.DomainDNSAddress;
+            ? Global.DomainPureIPDNSAddress.FirstOrDefault()!
+            : dnsItem.DomainDNSAddress;
 
         var localDnsServer = ParseDnsAddress(finalDnsAddress);
         localDnsServer.tag = tag;
@@ -635,19 +642,16 @@ public partial class CoreConfigSingboxService
         };
     }
 
-    private static List<Server4Sbox> ParseDnsAddresses(string addresses)
+    private static List<Server4Sbox> ParseDnsAddresses(string? addresses, string defaultAddress, string? detour = null)
     {
-        var servers = new List<Server4Sbox>();
-        var addressList = Utils.String2List(addresses)?.ToList();
-        if (addressList is not { Count: > 0 })
-        {
-            return servers;
-        }
-        servers.AddRange(addressList.Select(ParseDnsAddress).Where(s => s != null));
-        return servers;
+        var servers = (Utils.String2List(addresses) ?? [])
+            .Select(it => ParseDnsAddress(it, detour))
+            .Where(s => s != null)
+            .ToList();
+        return servers.Count > 0 ? servers : [ParseDnsAddress(defaultAddress, detour)!];
     }
 
-    private static Server4Sbox? ParseDnsAddress(string address)
+    private static Server4Sbox? ParseDnsAddress(string address, string? detour = null)
     {
         var addressFirst = Utils.String2List(address)?.FirstOrDefault()?.Trim();
         if (string.IsNullOrEmpty(addressFirst))
@@ -655,7 +659,10 @@ public partial class CoreConfigSingboxService
             return null;
         }
 
-        var server = new Server4Sbox();
+        var server = new Server4Sbox
+        {
+            detour = detour,
+        };
 
         if (addressFirst is "local" or "localhost")
         {
@@ -682,11 +689,16 @@ public partial class CoreConfigSingboxService
         }
         else
         {
-            // server.type = scheme.ToLower();
-
-            // remove "+local" suffix
-            // TODO: "+local" suffix decide server.detour = "direct" ?
-            server.type = scheme.Replace("+local", "", StringComparison.OrdinalIgnoreCase).ToLower();
+            const string localSuffix = "+local";
+            if (scheme.EndsWith(localSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                server.detour = null;
+                server.type = scheme[..^localSuffix.Length].ToLowerInvariant();
+            }
+            else
+            {
+                server.type = scheme.ToLowerInvariant();
+            }
         }
 
         server.server = domain;

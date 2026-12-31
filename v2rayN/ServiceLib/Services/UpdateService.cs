@@ -1,6 +1,6 @@
 namespace ServiceLib.Services;
 
-public partial class UpdateService(DownloadService downloadService, Config config, Func<bool, string, Task> updateFunc)
+public class UpdateService(DownloadService downloadService, Config config, Func<bool, string, Task> updateFunc)
 {
     private readonly Config? _config = config;
     private readonly Func<bool, string, Task>? _updateFunc = updateFunc;
@@ -119,7 +119,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
 
         var checkPreRelease = CoreInfoManager.Instance.GetCheckPreRelease(type, preRelease);
-        return await CheckUpdateAsync(type, checkPreRelease, cancellationToken);
+        return await CheckUpdateAsync(type, checkPreRelease, cancellationToken, checkOnly: true);
     }
 
     public async Task<List<string>> CheckHasUpdateOnlyAll(CancellationToken cancellationToken = default)
@@ -162,7 +162,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
     #region CheckUpdate private
 
-    private async Task<UpdateResult> CheckUpdateAsync(ECoreType type, bool preRelease, CancellationToken cancellationToken = default)
+    private async Task<UpdateResult> CheckUpdateAsync(ECoreType type, bool preRelease, CancellationToken cancellationToken, bool checkOnly = false)
     {
         if (type == ECoreType.v2rayN && !CoreInfoManager.Instance.IsCheckUpdateSupported(type))
         {
@@ -176,7 +176,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
             {
                 return result;
             }
-            return await ParseDownloadUrl(type, result, cancellationToken);
+            return await ParseDownloadUrl(type, result, cancellationToken, checkOnly);
         }
         catch (Exception ex)
         {
@@ -226,46 +226,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
     }
 
-    [GeneratedRegex(@"v?(?<version>\d+\.\d+\.\d+(?:-[0-9a-zA-Z.-]+)?(?:\+[0-9a-zA-Z.-]+)?)", RegexOptions.IgnoreCase)]
-    private static partial Regex SemVerRegex();
-
-    private async Task<SemanticVersion> GetCoreVersion(ECoreType type, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var coreInfo = CoreInfoManager.Instance.GetCoreInfo(type);
-            var filePath = string.Empty;
-            foreach (var name in coreInfo.CoreExes)
-            {
-                var vName = Utils.GetBinPath(Utils.GetExeName(name), coreInfo.CoreType.ToString());
-                if (File.Exists(vName))
-                {
-                    filePath = vName;
-                    break;
-                }
-            }
-
-            if (!File.Exists(filePath))
-            {
-                var msg = string.Format(ResUI.NotFoundCore, @"", "", "");
-                //ShowMsg(true, msg);
-                return SemanticVersion.Zero;
-            }
-
-            var result = await Utils.GetCliWrapOutput(filePath, coreInfo.VersionArg, cancellationToken);
-            var echo = result ?? "";
-            var version = SemVerRegex().Match(echo).Groups["version"].Value;
-            return SemanticVersion.ParseOrZero(version);
-        }
-        catch (Exception ex)
-        {
-            Logging.SaveLog(_tag, ex);
-            await UpdateFunc(false, ex.Message);
-            return SemanticVersion.Zero;
-        }
-    }
-
-    private async Task<UpdateResult> ParseDownloadUrl(ECoreType type, UpdateResult result, CancellationToken cancellationToken = default)
+    private async Task<UpdateResult> ParseDownloadUrl(ECoreType type, UpdateResult result, CancellationToken cancellationToken, bool checkOnly)
     {
         try
         {
@@ -282,7 +243,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
                 case ECoreType.v2fly_v5:
                 case ECoreType.mihomo:
                     {
-                        curVersion = await GetCoreVersion(type, cancellationToken);
+                        curVersion = await CoreInfoManager.Instance.RefreshCoreVersion(type, cancellationToken, throwOnError: checkOnly);
                         message = string.Format(ResUI.IsLatestCore, type, curVersion.ToStandardVersionString("v"));
                         url = string.Format(coreUrl, version);
                         break;
@@ -290,7 +251,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
                 case ECoreType.sing_box:
                     {
-                        curVersion = await GetCoreVersion(type, cancellationToken);
+                        curVersion = await CoreInfoManager.Instance.RefreshCoreVersion(type, cancellationToken, throwOnError: checkOnly);
                         message = string.Format(ResUI.IsLatestCore, type, curVersion.ToStandardVersionString("v"));
                         url = string.Format(coreUrl, version, version.ToString().RemovePrefix("v"));
                         break;
@@ -316,7 +277,7 @@ public partial class UpdateService(DownloadService downloadService, Config confi
         }
         catch (Exception ex)
         {
-            Logging.SaveLog(_tag, ex);
+            Logging.SaveLog($"{_tag}, {type}", ex);
             await UpdateFunc(false, ex.Message);
             return new UpdateResult(false, ex.Message);
         }
@@ -324,46 +285,51 @@ public partial class UpdateService(DownloadService downloadService, Config confi
 
     private async Task<string?> GetUrlFromCore(CoreInfo? coreInfo)
     {
+        string? url;
         if (Utils.IsWindows())
         {
-            var url = RuntimeInformation.ProcessArchitecture switch
+            url = RuntimeInformation.ProcessArchitecture switch
             {
                 Architecture.Arm64 => coreInfo?.DownloadUrlWinArm64,
                 Architecture.X64 => coreInfo?.DownloadUrlWin64,
                 _ => null,
             };
 
-            if (coreInfo?.CoreType != ECoreType.v2rayN)
-            {
-                return url;
-            }
-
             //Check for avalonia desktop windows version
-            if (File.Exists(Path.Combine(Utils.GetBaseDirectory(), "libHarfBuzzSharp.dll")))
+            if (coreInfo?.CoreType == ECoreType.v2rayN
+                && File.Exists(Path.Combine(Utils.GetBaseDirectory(), "libHarfBuzzSharp.dll")))
             {
                 url = url?.Replace(".zip", "-desktop.zip");
             }
-
-#if V2RAYN_IS_AOT
-            url = url?.Replace(".zip", "-aot.zip");
-#endif
-
-            return url;
         }
         else if (Utils.IsLinux())
         {
-            return coreInfo?.GetLinuxDownloadUrl(RuntimeInformation.ProcessArchitecture);
+            url = coreInfo?.GetLinuxDownloadUrl(RuntimeInformation.ProcessArchitecture);
         }
         else if (Utils.IsMacOS())
         {
-            return RuntimeInformation.ProcessArchitecture switch
+            url = RuntimeInformation.ProcessArchitecture switch
             {
                 Architecture.Arm64 => coreInfo?.DownloadUrlOSXArm64,
                 Architecture.X64 => coreInfo?.DownloadUrlOSX64,
                 _ => null,
             };
         }
-        return await Task.FromResult("");
+        else
+        {
+            return await Task.FromResult("");
+        }
+
+        if (coreInfo?.CoreType != ECoreType.v2rayN)
+        {
+            return url;
+        }
+
+#if V2RAYN_IS_AOT
+        url = url?.Replace(".zip", "-aot.zip");
+#endif
+
+        return url;
     }
 
     #endregion CheckUpdate private
