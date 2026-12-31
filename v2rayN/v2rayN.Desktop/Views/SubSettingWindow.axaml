@@ -61,9 +61,14 @@
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                     <DataGridTextColumn
-                        Width="*"
+                        Width="170"
                         Binding="{Binding Remarks}"
                         Header="{x:Static resx:ResUI.LvRemarks}"
+                        IsReadOnly="True" />
+                    <DataGridTextColumn
+                        Width="60"
+                        Binding="{Binding Sort}"
+                        Header="序号"
                         IsReadOnly="True" />
                     <DataGridTextColumn
                         Width="*"
@@ -71,26 +76,20 @@
                         Header="{x:Static resx:ResUI.LvUrl}"
                         IsReadOnly="True" />
                     <DataGridCheckBoxColumn
-                        Width="100"
+                        Width="85"
                         Binding="{Binding Enabled}"
                         Header="{x:Static resx:ResUI.LvEnabled}"
                         IsReadOnly="True" />
                     <DataGridTextColumn
-                        Width="150"
+                        Width="140"
                         Binding="{Binding AutoUpdateInterval}"
                         Header="{x:Static resx:ResUI.LvAutoUpdateInterval}"
                         IsReadOnly="True" />
                     <DataGridTextColumn
-                        Width="150"
+                        Width="140"
                         Binding="{Binding UserAgent}"
                         Header="{x:Static resx:ResUI.LvUserAgent}"
                         IsReadOnly="True" />
-                    <DataGridTextColumn
-                        Width="80"
-                        Binding="{Binding Sort}"
-                        Header="{x:Static resx:ResUI.LvSort}"
-                        IsReadOnly="True"
-                        IsVisible="False" />
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>
