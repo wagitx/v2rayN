@@ -507,13 +507,13 @@ public partial class CoreConfigSingboxService
                 alpn = _node.GetAlpn(),
             };
             // sing-box rejects fragment on naive outbounds.
+            // Local patch P14: upstream emits fragment as an object, which
+            // neither sing-box <=1.14 (bool) nor 1.15 (string) accepts.
+            // Bool is accepted by both (deprecated in 1.15).
             if (_config.CoreBasicItem.EnableFragment == true && _node.ConfigType != EConfigType.Naive)
             {
-                tls.fragment = new()
-                {
-                    segment = true,
-                    record = true,
-                };
+                tls.fragment = true;
+                tls.record_fragment = true;
             }
             if (_node.Fingerprint.IsNotEmpty())
             {

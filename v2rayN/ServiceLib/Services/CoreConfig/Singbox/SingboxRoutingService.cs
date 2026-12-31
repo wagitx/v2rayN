@@ -133,11 +133,9 @@ public partial class CoreConfigSingboxService
                 _coreConfig.route.rules.Add(new()
                 {
                     action = "route-options",
-                    tls_fragment = new()
-                    {
-                        segment = true,
-                        record = true,
-                    },
+                    // Local patch P14: bool form, see SingboxOutboundService.
+                    tls_fragment = true,
+                    tls_record_fragment = true,
                 });
             }
 

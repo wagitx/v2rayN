@@ -226,6 +226,17 @@
   0 或不填排最后，填数字按数字排；相同数字谁前谁后不保证，
   建议留间隔（10、20、30）；负数排最前（「全部」伪分组恒第一）。
 
+### P14 sing-box fragment 改回布尔格式
+
+- 状态：已改待实机验证
+- 文件：`SingboxConfig.cs`（fragment/tls_fragment 改回 bool，
+  恢复 record_fragment/tls_record_fragment，删 Fragment4Sbox）、
+  `SingboxOutboundService.cs`、`SingboxRoutingService.cs`
+- 原因：上游 8.0.7 把 fragment 生成对象 {segment,record}，
+  sing-box ≤1.14 要 bool、1.15 要字符串，两边都拒绝，开分片
+  核心全起不来（2026-12-31 主人实机）。bool 在 1.15 只是
+  弃用仍接受，改回 bool 两边都通。
+
 ## 不改的
 
 - 不发明非标准扩展参数（如 SS plugin 私加 pcs）：换客户端用不了。
@@ -366,4 +377,7 @@ SNI 与地址不同）为样本：
   只打包变化文件（通常 v2rayN.dll + ServiceLib.dll），补丁 zip
   直接发主人覆盖重启，不等 CI、不下完整包；正式发版仍走 CI
   完整包。基线随补丁更新并提交。
+- 2026-12-31（上海时间）：P14 修复 fragment 格式，dll 补丁
+  8.0.7-fix.3 直接交付。教训：同步上游必须核对核心版本兼容、
+  实测生成配置能被核心接受，不默认保留旧 bin。
 
