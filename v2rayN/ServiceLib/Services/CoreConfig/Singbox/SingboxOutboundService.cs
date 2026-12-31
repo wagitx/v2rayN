@@ -512,8 +512,9 @@ public partial class CoreConfigSingboxService
             // Bool is accepted by both (deprecated in 1.15).
             if (_config.CoreBasicItem.EnableFragment == true && _node.ConfigType != EConfigType.Naive)
             {
+                // fragment and record_fragment are mutually exclusive
+                // in sing-box 1.15; keep fragment only.
                 tls.fragment = true;
-                tls.record_fragment = true;
             }
             if (_node.Fingerprint.IsNotEmpty())
             {

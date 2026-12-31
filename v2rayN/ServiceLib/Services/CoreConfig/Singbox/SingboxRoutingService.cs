@@ -135,7 +135,6 @@ public partial class CoreConfigSingboxService
                     action = "route-options",
                     // Local patch P14: bool form, see SingboxOutboundService.
                     tls_fragment = true,
-                    tls_record_fragment = true,
                 });
             }
 
