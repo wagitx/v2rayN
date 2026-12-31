@@ -216,6 +216,20 @@ public partial class CoreConfigV2rayService(CoreConfigContext context)
             }
             ApplyOutboundBindInterface();
             ApplyOutboundSendThrough();
+            // Local patch P15: speedtest config never runs GenDns, so the
+            // dial-proxy domain strategy (e.g. UseIPv4) was not applied
+            // and speedtests still dialed node domains over IPv6.
+            var strategy4DialProxy = context.SimpleDnsItem.Strategy4ProxyDial;
+            if (strategy4DialProxy.IsNotEmpty() && strategy4DialProxy != Global.AsIs)
+            {
+                var xraySupportConfigTypeNames = Global.XraySupportConfigType
+                        .Select(x => x == EConfigType.Hysteria2 ? "hysteria" : Global.ProtocolTypes[x])
+                        .ToHashSet();
+                _coreConfig.outbounds
+                    .Where(t => xraySupportConfigTypeNames.Contains(t.protocol))
+                    .ToList()
+                    .ForEach(outbound => FillSockoptDomainStrategy(outbound, strategy4DialProxy));
+            }
             //ret.Msg =string.Format(ResUI.SuccessfulConfiguration"), node.getSummary());
             ret.Success = true;
             var coreConfigObject = ApplyCompatPatch();
